@@ -111,7 +111,7 @@ For valid container points expressed in centimeters, let $Q_p$ denote the $p$th 
 
 $$
 D_{\rm est}=\max_{a\in\{X,Y\}}\bigl(Q_{98}(a)-Q_2(a)\bigr),\qquad
-s=\operatorname{clip}(D_{\rm known}/D_{\rm est},0.15,1.50),\qquad
+s=\mathrm{clip}(D_{\rm known}/D_{\rm est},0.15,1.50),\qquad
 \mathbf p_{\rm calib}=s\mathbf p.
 $$
 
@@ -156,7 +156,7 @@ $$
 A paraboloid gives $\alpha=1/2$ at $n=2$. The pipeline uses 0.70, approximately the value at $n=4.67$. For a partially covered dish, the exact volume for this profile would require integrating the hidden thickness over the actual filled region. The implementation estimates it from area alone, using a project reference area of 145 cm². [4, 5]
 
 $$
-H_{\rm eff}=H\,\operatorname{clip}\left(\frac{A_{\rm contact}}{145\,\mathrm{cm^2}},0,1\right),\qquad
+H_{\rm eff}=H\,\mathrm{clip}\left(\frac{A_{\rm contact}}{145\,\mathrm{cm^2}},0,1\right),\qquad
 V_{\rm cavity}\approx 0.70\,A_{\rm contact}H_{\rm eff},\qquad
 V_{\rm bulk}=V_{\rm above}+V_{\rm cavity}.
 $$
