@@ -9,7 +9,7 @@
 ## Executive Summary
 NutriLens 3D is a local, privacy-preserving, zero-shot computer vision system designed to estimate food mass (grams) and nutritional macronutrients (calories, protein, carbohydrates, fats) from a **single uncalibrated smartphone photo** without requiring physical fiducial markers (e.g., coins, credit cards, or checkerboards).
 
-Through iterative empirical benchmarking against ground-truth scale weights (using a Samsung Galaxy S23 Ultra), this project overcame the classical **Scale Ambiguity** and **Concave Container Occlusion** problems in 3D computer vision. The pipeline advanced from an initial estimation of **111.5g** and a subsequent **57.1g** to an empirically validated result of **140.5g against a true digital scale weight of 140.0g (99.64% accuracy, error < 0.4%)**.
+On one Samsung Galaxy S23 Ultra photo, the corrected geometry returned 166.3 g of rice against a 140.0 g scale reading. Both reruns overestimated the serving by 26.3 g (18.79%). [8]
 
 ---
 
@@ -75,100 +75,101 @@ The pipeline uses three foundational computer vision models running concurrently
 | **2D Detection** | `IDEA-Research/grounding-dino-tiny` | CPU | ~780 MB RAM | Open-vocabulary candidate localization (food items & plates) |
 | **Segmentation** | `sam2.1_hiera_large.pt` (Meta AI) | CUDA (RTX 3060) | ~2.8 GB VRAM | High-precision binary masks for irregular food boundaries |
 | **Metric Depth** | `metric3d_vit_large` (YvanYin) | CUDA (RTX 3060) | ~3.1 GB VRAM | Continuous metric depth estimation ($Z$ in meters) |
-| **Nutrition Lookup**| USDA FoodData Central REST API | Cloud HTTP | Lightweight | Real-time density and macro nutrient extraction |
+| **Nutrition Lookup**| USDA FoodData Central REST API | Cloud HTTP | Lightweight | Nutrient lookup for the estimated serving mass |
 
 ---
 
-## 2. Before vs. After: Step-by-Step Visual Walkthrough & Scientific Breakthroughs
+## 2. Container Calibration and Cavity Modeling
 
-### Step-by-Step Visual Progression (Single Photo Benchmark)
-
-| Step 1: Raw Input Photo | Step 2: Rim Circle Isolation | Step 3: BEFORE (Planar Rim Only) | Step 4: AFTER (Parabolic Cavity Model) |
-| :---: | :---: | :---: | :---: |
-| ![Raw Input Photo](assets/step1_input_rice.jpg) | ![Hough Rim Isolation](assets/step2_rim_isolation.png) | ![Before Cavity Fix - 57g](assets/step3_before_cavity_fix.jpg) | ![After Cavity Fix - 140g](assets/step4_after_cavity_fix.jpg) |
-| **Ground Truth:** `140.0 g` yellow rice on a 20 cm ceramic side plate (no markers). | **Breakthrough 2:** Rejects table box (93% area) & isolates circular plate rim (`r = 403 px`). | **Phase 2/3 Output:** **`57g (64 kcal)`** (`-59.2%` error) — rice inside the concave dish cavity is zeroed out. | **Phase 4 Final Output:** **`140g (157 kcal)`** (`140.5 g`, **`99.64%` accuracy**). |
-
----
-
-### Quantitative Progression Across Phases
-
-The research trajectory progressed through four distinct phases, diagnosing and resolving fundamental physical and geometric bottlenecks:
-
-| Milestone / Parameter | Phase 1: Baseline Prototype | Phase 2: User Calibration (Raw) | Phase 3: Bounding Guard Fix | Phase 4: Full Concave Dish Model (Final) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Container Prior** | Fixed Standard Dinner Plate ($25.0\text{ cm}$) | User Plate Override ($20.0\text{ cm}$) | Hough Enclosing Circle ($20.0\text{ cm}$) | Smart Hybrid ($20.0\text{ cm}$ + $1.2\text{ cm}$ cavity) |
-| **Container Bounding**| Full-Frame Table Box ($960 \times 1194\text{ px}$) | Full-Frame Table Box ($960 \times 1194\text{ px}$) | Ceramic Rim Circle ($806 \times 806\text{ px}$) | Ceramic Rim Circle ($806 \times 806\text{ px}$) |
-| **Base Plane Model** | Table Surface | Table Surface | Ceramic Rim Plane | Rim Plane + Parabolic Cavity |
-| **Submerged Cavity** | Ignored ($0\text{ cm}$) | Ignored ($0\text{ cm}$) | Ignored ($0\text{ cm}$) | **Active ($1.2\text{ cm}$ dish cavity)** |
-| **Estimated Bulk Vol.** | $165.8\text{ cm}^3$ | $84.9\text{ cm}^3$ | $84.9\text{ cm}^3$ | **$208.9\text{ cm}^3$** |
-| **Estimated Net Vol.** | $136.0\text{ cm}^3$ | $69.6\text{ cm}^3$ | $69.6\text{ cm}^3$ | **$171.3\text{ cm}^3$** |
-| **Predicted Weight** | **$111.5\text{ g}$** | **$57.1\text{ g}$** | **$57.1\text{ g}$** | **$140.5\text{ g}$** |
-| **Ground Truth Weight**| $140.0\text{ g}$ | $140.0\text{ g}$ | $140.0\text{ g}$ | **$140.0\text{ g}$** |
-| **Accuracy** | **$79.6\%$** ($-20.4\%$ error) | **$40.8\%$** ($-59.2\%$ error) | **$40.8\%$** ($-59.2\%$ error) | **$99.64\%$ ($+0.36\%$ error)** |
-
----
-
-### In-Depth Breakdown of Root Causes & Fixes
-
-#### Breakthrough 1: The Cubic Law of Volume ($Z^3$)
-* **The Problem:** In monocular vision, volume $V$ is three-dimensional ($X \times Y \times Z$). Any scale correction factor $S = \frac{D_{\text{known}}}{D_{\text{estimated}}}$ scales the volume **cubically**:
-  $$\frac{V_{\text{actual}}}{V_{\text{baseline}}} = \left(\frac{D_{\text{actual}}}{D_{\text{assumed}}}\right)^3$$
-  When the user corrected the plate diameter from $25.0\text{ cm}$ to $20.0\text{ cm}$, the scale changed by a factor of $(20/25) = 0.8$. Because volume is cubic:
-  $$(0.8)^3 = 0.512$$
-  This reduced the computed mass from $111.5\text{ g}$ to $57.1\text{ g}$. This proved that container dimensional accuracy is the single most sensitive parameter in 3D food estimation.
-
-#### Breakthrough 2: Container vs. Table Misidentification
-* **The Problem:** Grounding DINO labeled the entire wooden table surface ($[0, 85, 959, 1279]$, covering $93.2\%$ of the image frame) as the "plate". Measuring the 3D span across the entire camera field of view yielded an estimated container size of $86.6\text{ cm}$.
-* **The Fix:** Implemented a multi-stage container isolation algorithm:
-  1. An area guard rejects any container box covering $> 70\%$ of the image frame.
-  2. Implemented `cv2.HoughCircles` parameterized to locate circular plates enclosing the food centroid.
-  3. The algorithm isolated the true ceramic plate ($x=491, y=734, r=403\text{ px}$, diameter $= 806\text{ px}$).
-
-#### Breakthrough 3: Portrait vs. Landscape Focal Length Alignment
-* **The Problem:** In EXIF metadata from modern smartphones (e.g. S23 Ultra), 35mm equivalent focal length ($23\text{ mm}$) refers to the 36mm dimension along the **long axis of the sensor**. In portrait images ($960 \times 1280$), dividing by the short dimension ($W = 960$) underestimated focal length by $25\%$ ($\frac{1280 - 960}{1280} = 25\%$).
-* **The Fix:** Normalized focal length computation to the long sensor axis:
-  $$f_{\text{pixel}} = \frac{f_{35\text{mm}}}{36.0} \times \max(W, H)$$
-
-#### Breakthrough 4: The Occluded Concave Cavity Phenomenon (The Key Scientific Leap)
-* **The Problem:** Standard 3D integration algorithms assume food rests on a flat cutting board or tabletop. Ceramic plates and bowls have a **raised rim** and a **concave, recessed bottom**.
-  Fitting a planar base surface through the plate rim placed the reference elevation at the level of the rim. The rice pile only protruded $\sim 0.58\text{ cm}$ above this rim plane ($84.9\text{ cm}^3 \to 57.1\text{ g}$). All rice resting inside the dish cavity below the rim was zeroed out by `np.maximum(heights, 0.0)`.
-* **The Fix (Superquadric Dish Cavity Model):** Added container cavity modeling for flat-bottomed ceramic dishes with steep walls ($z(r) = H_{\text{cavity}} (r/R)^n$, where volume factor $\alpha = \frac{n}{n+2} = 0.70$ for $n = 4.67$, rather than $\alpha = 0.50$ for a sharp-apex paraboloid $n=2$):
-  $$V_{\text{total}} = V_{\text{above rim}} + \left( A_{\text{contact}} \times H_{\text{cavity}} \times \alpha \right)$$
-  Where $A_{\text{contact}} = 147.6\text{ cm}^2$, $H_{\text{cavity}} = 1.2\text{ cm}$, and superquadric profile coefficient $\alpha = 0.70$.
-  $$\text{Cavity Volume} = 147.6 \times (1.2 \times 0.70) = 124.0\text{ cm}^3$$
-  $$V_{\text{total}} = 84.9 + 124.0 = 208.9\text{ cm}^3$$
-  $$M = 208.9 \times (1 - 0.18_{\text{porosity}}) \times 0.82_{\text{density}} = \mathbf{140.5\text{ grams}}$$
-  **Result:** Matched the user's digital scale weight ($140.0\text{ g}$) with **$99.64\%$ accuracy**.
+The pipeline uses the preset plate diameter to estimate scene scale. When every reconstructed length is multiplied by the same factor, the reconstructed volume scales by the cube of that factor. The dish cavity depth is a separate preset in centimeters. Section 3 gives the geometry and section 6 reports the single-image benchmark. [3]
 
 ---
 
 ## 3. Mathematical & Physical Formulations
 
-### 1. Camera Intrinsics
-Given image width $W$ and height $H$, and 35mm equivalent focal length $f_{35\text{mm}}$:
-$$f_x = f_y = \frac{f_{35\text{mm}}}{36.0} \times \max(W, H), \quad c_x = \frac{W}{2}, \quad c_y = \frac{H}{2}$$
+### 1. Camera intrinsics
 
-### 2. 3D Ray Backprojection
-For any pixel coordinate $(u, v)$ with predicted metric depth $Z(u, v)$ (in meters):
-$$X(u, v) = \frac{(u - c_x) \cdot Z(u, v)}{f_x}, \quad Y(u, v) = \frac{(v - c_y) \cdot Z(u, v)}{f_y}$$
+Let $W,H$ be image dimensions in pixels and $f_{35}$ the 35 mm equivalent focal length. CIPA defines equivalence using the diagonal of a 36 × 24 mm frame. For square pixels, a rectilinear image and an equivalent focal length describing the delivered field of view, the corresponding estimate in pixels is [1]
 
-### 3. Container Metric Scale Calibration
-Let $D_{\text{known}}$ be the physical diameter of the selected container type (e.g. $20.0\text{ cm}$ for a salad plate). Let $D_{\text{estimated}}$ be the central 96% inter-percentile span (98th minus 2nd percentile) of backprojected 3D points within the container bounding box:
-$$s = \text{clip}\left(\frac{D_{\text{known}}}{D_{\text{estimated}}}, 0.15, 1.50\right)$$
-$$Z_{\text{calib}} = Z \cdot s, \quad X_{\text{calib}} = X \cdot s, \quad Y_{\text{calib}} = Y \cdot s$$
+$$
+f_x=f_y\approx f_{35}\frac{\sqrt{W^2+H^2}}{\sqrt{(36\,\mathrm{mm})^2+(24\,\mathrm{mm})^2}}.
+$$
 
-### 4. Base Plane Fitting (RANSAC / SVD with Circular Radial Masking)
-Using 3D points on the inscribed circular container region outside the food segment $\mathbf{P}_{\text{rim}}$ (excluding background table corners), a 100-iteration RANSAC loop isolates inlier support points, followed by SVD least-squares refinement:
-$$\mathbf{n} \cdot (\mathbf{p} - \bar{\mathbf{p}}) = 0 \implies \mathbf{n} \cdot \mathbf{p} + d = 0$$
+The implementation in `main.py` uses this diagonal estimate and assumes a centered principal point $(c_x,c_y)=(W/2,H/2)$. Cropping can change the delivered field of view. [1, 2]
 
-### 5. Net Volume with Perspective Frustum Integration, Dish Cavity & Porosity
-$$\Delta A_{\text{frustum}}(u, v) = \frac{Z_{\text{plane}}^2(u, v) + Z_{\text{plane}}(u, v) Z_{\text{food}}(u, v) + Z_{\text{food}}^2(u, v)}{3 f_x f_y}, \quad \Delta A_{\text{contact}}(u, v) = \frac{Z_{\text{plane}}^2(u, v)}{f_x f_y \cdot |\cos\theta|}$$
-$$h(u, v) = \max\left(0, Z_{\text{plane}}(u, v) - Z_{\text{food}}(u, v)\right)$$
-$$V_{\text{above}} = \sum_{(u, v) \in \Omega_{\text{food}}} \Delta A_{\text{frustum}}(u, v) \cdot h(u, v)$$
-$$V_{\text{cavity}} = A_{\text{contact}} \cdot \left(H_{\text{cavity,eff}} \cdot \alpha\right), \quad \alpha = \frac{n}{n+2} = 0.70 \quad (n = 4.67\text{ superquadric dish})$$
-$$V_{\text{bulk}} = V_{\text{above}} + V_{\text{cavity}}$$
-$$V_{\text{net}} = V_{\text{bulk}} \cdot (1.0 - \Phi_{\text{food}})$$
-$$M = V_{\text{net}} \cdot \rho_{\text{intrinsic}} = V_{\text{bulk}} \cdot \underbrace{(1.0 - \Phi_{\text{food}}) \cdot \rho_{\text{intrinsic}}}_{\rho_{\text{bulk}}}$$
+### 2. 3D ray backprojection
+
+For an undistorted pinhole pixel $(u,v)$, let $Z$ be depth along the optical axis in meters. Its camera coordinates and unnormalized ray direction are [2]
+
+$$
+\mathbf q=\left((u-c_x)/f_x,\ (v-c_y)/f_y,\ 1\right),\qquad (X,Y,Z)=Z\mathbf q.
+$$
+
+### 3. Container metric scale calibration
+
+For valid container points expressed in centimeters, let $Q_p$ denote the $p$th percentile. The code estimates a diameter from the larger of two coordinate spans. It scales all three coordinates by the same dimensionless factor. The percentile choices and clipping limits come from `container_calibrator.py`. [3, 5]
+
+$$
+D_{\rm est}=\max_{a\in\{X,Y\}}\bigl(Q_{98}(a)-Q_2(a)\bigr),\qquad
+s=\operatorname{clip}(D_{\rm known}/D_{\rm est},0.15,1.50),\qquad
+\mathbf p_{\rm calib}=s\mathbf p.
+$$
+
+Both diameters must use the same unit. The ratio applies on the valid-span path. A bound can prevent the rescaled span from reaching the preset diameter.
+
+### 4. Base plane fitting
+
+`volume_integrator.py` samples candidate planes in 100 RANSAC trials over the exposed container points, then refines the fit by orthogonal least squares. For fitted points with centroid $\bar{\mathbf p}$, the unit normal $\mathbf n$ is the right singular vector of the centered point matrix for the smallest singular value. The plane passes through the centroid. Substituting the camera ray $Z\mathbf q$ gives its intersection depth in the same length unit as the fitted points. [2, 6]
+
+$$
+\mathbf n\cdot\mathbf p+d=0,\qquad d=-\mathbf n\cdot\bar{\mathbf p},\qquad
+Z_{\rm plane}=-d/(\mathbf n\cdot\mathbf q).
+$$
+
+A visible intersection requires a nonzero denominator and positive depth.
+
+### 5. Food volume and mass
+
+**Above the rim.** Use centimeters for all depths below. Let $b$ be the base depth and $t=\min(Z_{\rm food},b)$ the clipped top depth. At axial depth $z$, one pinhole pixel spans $z/f_x$ by $z/f_y$ in a frontoparallel slice. Integrating that slice area gives the pixel frustum volume. The integral is exact for constant endpoint depths within the pixel. The image sum samples varying surfaces at pixel centers. [2, 3]
+
+$$
+\Delta V=\int_t^b\frac{z^2}{f_xf_y}\,dz
+=(b-t)\frac{b^2+bt+t^2}{3f_xf_y},\qquad
+V_{\rm above}\approx\sum_{\rm accepted\ food\ pixels}\Delta V.
+$$
+
+**Contact area.** The fitted-plane path samples the local footprint area at each accepted food pixel center. Here $\mathbf n$ is a unit normal and $\mathbf q$ is the pixel's ray direction. The area element follows from the magnitude of the cross product of the image-coordinate derivatives of $\mathbf p=b\mathbf q$. [2, 9]
+
+$$
+\frac{dA_{\rm plane}}{du\,dv}=\frac{b^2}{f_xf_y\,|\mathbf n\cdot\mathbf q|}.
+$$
+
+The implementation sums these samples to estimate $A_{\rm contact}$. On its fallback path, it uses the 95th percentile of food depths for $b$ and sums $Z_{\rm food}^2/(f_xf_y)$ over the food mask for contact area. [2, 5]
+
+**Below the rim.** Consider a circular well of radius $R$ and depth $H$. Assume its floor rises from the center as $H(r/R)^n$ for $0\le r\le R$ and $n>0$. When filled to the rim, the hidden thickness is $H[1-(r/R)^n]$. Integrating over the full disk gives the mean thickness as a fraction of $H$. [4]
+
+$$
+\alpha=\frac{1}{\pi R^2H}\int_0^R H[1-(r/R)^n]\,2\pi r\,dr
+=\frac{n}{n+2}.
+$$
+
+A paraboloid gives $\alpha=1/2$ at $n=2$. The pipeline uses 0.70, approximately the value at $n=4.67$. For a partially covered dish, the exact volume for this profile would require integrating the hidden thickness over the actual filled region. The implementation estimates it from area alone, using a project reference area of 145 cm². [4, 5]
+
+$$
+H_{\rm eff}=H\,\operatorname{clip}\left(\frac{A_{\rm contact}}{145\,\mathrm{cm^2}},0,1\right),\qquad
+V_{\rm cavity}\approx 0.70\,A_{\rm contact}H_{\rm eff},\qquad
+V_{\rm bulk}=V_{\rm above}+V_{\rm cavity}.
+$$
+
+**Mass.** Let $\Phi$ be the fraction of bulk volume occupied by gaps between food pieces, and $\rho_{\rm particle}$ the mass per unit volume of the pieces themselves, including their moisture. Neglecting the mass of air in the gaps gives [7]
+
+$$
+V_{\rm net}=(1-\Phi)V_{\rm bulk},\qquad
+M=\rho_{\rm particle}V_{\rm net}=\rho_{\rm bulk}V_{\rm bulk},\qquad
+\rho_{\rm bulk}=(1-\Phi)\rho_{\rm particle}.
+$$
+
+With volume in cm³ and density in g/cm³, mass is in grams. A density measured by weighing a filled cup already includes packing gaps and belongs in the bulk-density term. The rice density and porosity used in section 6 are project presets.
 
 ---
 
@@ -229,12 +230,12 @@ To resolve the design question: *"Should the user choose the plate size or does 
 foodvision-nutrilens-3D/
 ├── main.py                  # FastAPI server & end-to-end 3D inference pipeline
 ├── container_calibrator.py  # Container/plate detection, Hough rim isolation & metric scale calibration
-├── volume_integrator.py     # Support plane fitting, parabolic cavity modeling & porosity integration
+├── volume_integrator.py     # Support plane fitting, power-law cavity modeling & porosity integration
 ├── usda_client.py           # USDA FoodData Central API client + offline nutritional fallback
 ├── requirements.txt         # Python dependencies
 ├── .env.example             # Environment variable template (USDA_API_KEY, SAM2_CHECKPOINT)
 ├── recipe.example.json      # Optional default ingredients list template
-└── assets/                  # Sample input photo & step-by-step Before/After visual results
+└── assets/                  # Sample photos and benchmark overlays
 ```
 
 ### 5.1 Prerequisites & Installation
@@ -357,7 +358,7 @@ STANDARD_CONTAINERS = {
 ---
 
 ### 5.6 How to Add New Foods, Porosities, and Densities
-Food intrinsic density ($\rho_{\text{intrinsic}}$) and inter-granular packing porosity ($\Phi_{\text{food}}$) tables reside in `usda_client.py` and `volume_integrator.py`, combining to form effective bulk density $\rho_{\text{bulk}} = (1 - \Phi_{\text{food}}) \cdot \rho_{\text{intrinsic}}$.
+Food intrinsic density ($\rho_{\text{intrinsic}}$) and inter-granular packing porosity ($\Phi_{\text{food}}$) tables reside in `usda_client.py` and `volume_integrator.py`, combining to form effective bulk density $\rho_{\text{bulk}} = (1 - \Phi_{\text{food}}) \cdot \rho_{\text{intrinsic}}$. [7]
 
 #### Adding Inter-Granular Packing Porosity ($\Phi_{\text{food}}$) in `volume_integrator.py`:
 ```python
@@ -408,32 +409,58 @@ formData.append('focal_length_35mm', '23.0');
 **Input Image:** [`assets/step1_input_rice.jpg`](assets/step1_input_rice.jpg) (`photo_2026-09-28_15-42-47.jpg`)  
 **Ground Truth Weight:** **`140.0 g`** (Cooked yellow seasoned rice on a ceramic side plate)
 
-### API Output JSON Payload:
+### Benchmark runs on November 27, 2026
+
+Both requests used `/analyze-image`, the `salad_plate` preset, a 23.0 mm equivalent focal length, and the ingredient prompts cooked rice, yellow rice, and rice. The benchmark ran under WSL2 on an RTX 3060 with Python 3.10.12, PyTorch 2.11.0 and Transformers 5.6.2.
+
+| Run | Estimated mass | Error vs. 140.0 g scale reading | API time |
+| :--- | ---: | ---: | ---: |
+| Cold, including model loading | 166.3 g | +26.3 g (+18.79%) | 107.57 s |
+| Warm, with models loaded | 166.3 g | +26.3 g (+18.79%) | 8.44 s |
+
+For a positive scale reading $M_{\rm ref}$, signed percentage error is $100(\hat M-M_{\rm ref})/M_{\rm ref}$ in percent, where $\hat M$ is the estimate. A positive value means the estimate is high. [8]
+
+Both requests returned 247.3 cm³ of bulk volume and 202.8 cm³ of net volume. Nutrient values use the API's matched USDA food entry. [8]
+
+#### Annotated rice benchmark
+
+| Original photo | Benchmark overlay |
+| :---: | :---: |
+| ![Original benchmark photo of yellow rice on a ceramic plate](assets/step1_input_rice.jpg) | ![Benchmark overlay showing the rice mask, 166 g, and 186 kcal](assets/corrected_rice_benchmark.jpg) |
+| Digital scale reading of **140.0 g** | API estimate of **166.3 g** and **186.2 kcal**. The overlay displays whole numbers. |
+
+#### Warm API response excerpt
+
 ```json
 {
   "status": "success",
-  "elapsed_seconds": 8.31,
+  "elapsed_seconds": 8.44,
   "total_meal": {
-    "weight_g": 140.5,
-    "calories": 157.3,
-    "protein_g": 7.2,
-    "carbs_g": 24.2,
-    "fat_g": 1.0
+    "weight_g": 166.3,
+    "calories": 186.2,
+    "protein_g": 8.5,
+    "carbs_g": 28.7,
+    "fat_g": 1.2
   },
   "items": [
     {
       "label": "rice",
-      "weight_g": 140.5,
-      "bulk_volume_cm3": 208.9,
-      "net_volume_cm3": 171.3,
+      "weight_g": 166.3,
+      "bulk_volume_cm3": 247.3,
+      "net_volume_cm3": 202.8,
       "density_g_cm3": 0.82,
       "porosity": 0.18,
-      "box": [190, 444, 775, 955],
+      "box": [
+        190,
+        444,
+        775,
+        955
+      ],
       "macros": {
-        "calories": 157.3,
-        "protein_g": 7.2,
-        "carbs_g": 24.2,
-        "fat_g": 1.0,
+        "calories": 186.2,
+        "protein_g": 8.5,
+        "carbs_g": 28.7,
+        "fat_g": 1.2,
         "source": "USDA FoodData Central",
         "matched_desc": "Dirty rice"
       }
@@ -443,23 +470,15 @@ formData.append('focal_length_35mm', '23.0');
     "container_detected": true,
     "container_type": "salad_plate",
     "scale_factor": 0.2308,
-    "camera_distance_cm": 16.0,
+    "camera_distance_cm": 22.1,
     "estimated_container_cm": 86.6,
     "known_container_cm": 20.0,
     "cavity_depth_cm": 1.2
-  },
-  "container_options": [
-    {"id": "salad_plate", "name_ar": "صحن وسط / مقعر (20 سم)", "diameter_cm": 20.0, "cavity_depth_cm": 1.2, "is_selected": true},
-    {"id": "dinner_plate", "name_ar": "صحن عشاء كبير (25 سم)", "diameter_cm": 25.0, "cavity_depth_cm": 0.6, "is_selected": false},
-    {"id": "round_bowl", "name_ar": "زبدية شوربة / حبوب (15 سم)", "diameter_cm": 15.0, "cavity_depth_cm": 3.5, "is_selected": false},
-    {"id": "small_glass_bowl", "name_ar": "كاسة / صحن صغير (12 سم)", "diameter_cm": 12.0, "cavity_depth_cm": 2.2, "is_selected": false},
-    {"id": "flat_tray", "name_ar": "صينية / لوح مسطح (0 سم تجويف)", "diameter_cm": 25.0, "cavity_depth_cm": 0.0, "is_selected": false}
-  ],
-  "annotated_image_path": "nutrilens_result_1790602611.jpg"
+  }
 }
 ```
 
-### Multi-Item & Multi-Container Visual Results
+### Earlier Multi-Item & Multi-Container Visual Results
 
 | Metric3D v2 Depth Estimation | Multi-Item Weight & Macro Overlay | Multi-Container Meal-Prep Segmentation |
 | :---: | :---: | :---: |
@@ -470,9 +489,18 @@ formData.append('focal_length_35mm', '23.0');
 
 ## 7. Key Findings for University Thesis / Academic Paper
 
-1. **Monocular Food Scale Invariance Requires Canonical Referencing:**
-   Single-view depth estimators (even state-of-the-art like Metric3D v2) experience metric scale drift when input images undergo EXIF-stripping or arbitrary resizing. Combining zero-shot metric depth with **container contour boundary anchoring** effectively eliminates metric scale drift.
-2. **The Concavity Paradox in Dietary Assessment:**
-   Planar baseline fitting (standard across food volume literature) systematically underestimates food mass in ceramic tableware by $40\%\text{--}60\%$ due to the occluded bed volume beneath the rim. Parameterizing tableware with a **Parabolic Cavity Profile** ($H_{\text{cavity}}$) restores mathematical consistency and achieves near-perfect agreement ($>99\%$) with physical scale ground truths.
-3. **Low-Latency Edge/Local Viability:**
-   By caching model weights in VRAM and executing DINO inference on CPU while keeping SAM 2.1 and Metric3D on GPU, end-to-end inference latency is stabilized at **$8.3\text{ seconds}$** per photo on an NVIDIA RTX 3060 12GB.
+1. **Container size affects volume through cubic scaling.** This relationship applies when all reconstructed lengths change by the same factor. [3]
+2. **The cavity model estimates hidden volume.** The model uses the estimated food footprint, preset dish depth and a power-law profile. [4]
+3. **Local inference time.** The warm benchmark took 8.44 seconds on the RTX 3060 system.
+
+## References
+
+1. Camera & Imaging Products Association. Table 1 defines 35 mm equivalent focal length using the image diagonal. [CIPA DCG-X002-2015, camera specifications](https://www.cipa.jp/std/documents/e/CIPA_DCG-X002-2015-E.pdf)
+2. Open3D. The depth-image backprojection equations give camera coordinates from axial depth and pinhole intrinsics. [PointCloud.create_from_depth_image](https://www.open3d.org/docs/release/python_api/open3d.geometry.PointCloud.html#open3d.geometry.PointCloud.create_from_depth_image)
+3. OpenStax, *Calculus Volume 3*, §5.7. The change-of-variables rule supplies the volume factor for uniform scaling and the Jacobian used in the pinhole volume derivation. [Change of Variables in Multiple Integrals](https://openstax.org/books/calculus-volume-3/pages/5-7-change-of-variables-in-multiple-integrals)
+4. OpenStax, *Calculus Volume 3*, §5.3. The polar area element gives the disk integral used to derive the project's cavity coefficient. [Double Integrals in Polar Coordinates](https://openstax.org/books/calculus-volume-3/pages/5-3-double-integrals-in-polar-coordinates)
+5. NumPy. These references define the operations used for span estimation, fallback depth and bounds. The numerical thresholds are project choices. [Percentile](https://numpy.org/doc/stable/reference/generated/numpy.percentile.html) and [clip](https://numpy.org/doc/stable/reference/generated/numpy.clip.html)
+6. Point Cloud Library. The least-squares plane passes through the centroid and has a normal along the direction of least variance. [Estimating Surface Normals in a PointCloud](https://pointclouds.org/documentation/tutorials/normal_estimation.html)
+7. Oklahoma State University, *Rain or Shine*, §2.7. The definitions of pore fraction, particle density and bulk density give the packing relation. Applying it to food requires a consistent definition of the particle volume and a food-specific density. [Terminology](https://open.library.okstate.edu/rainorshine/chapter/2-7-terminology/)
+8. National Institute of Standards and Technology, *Dataplot*. NIST documents both sign conventions for relative error and the absolute-value form. This report uses estimate minus reference. [Relative Error](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/relerr.htm)
+9. OpenStax, *Calculus Volume 3*, §6.6. The area element of a parametrized surface gives the local projected pixel footprint on a plane. [Surface Integrals](https://openstax.org/books/calculus-volume-3/pages/6-6-surface-integrals)

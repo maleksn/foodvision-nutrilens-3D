@@ -1,3 +1,4 @@
+import math
 import os
 os.environ["PYTORCH_NVFUSER_DISABLE"] = "1"
 os.environ["PYTORCH_JIT_DISABLE"] = "1"
@@ -103,7 +104,8 @@ def get_camera_intrinsics(image_pil, resized_width, resized_height=None, focal_o
             _, resized_height = image_pil.size
         else:
             resized_height = resized_width
-    f_pixel = (focal_length_35mm / 36.0) * max(resized_width, resized_height)
+    # Match the diagonal angle of view of a 36 mm by 24 mm reference frame.
+    f_pixel = focal_length_35mm * math.hypot(resized_width, resized_height) / math.hypot(36.0, 24.0)
     return f_pixel, f_pixel
 
 def backproject_pixels(depth_map, fx, fy, cx, cy):

@@ -129,12 +129,10 @@ def calculate_volumetric_weight(mask_bool, depth_map_calibrated, fx, fy, cx, cy,
     
     # Calibrated food depth in centimeters
     Z_food_cm = depth_map_calibrated[food_indices] * 100.0
-    cos_tilt = 1.0
 
     # Determine reference base height (cm) and integrate perspective frustum columns
     if base_plane is not None:
         n, d_plane = base_plane
-        cos_tilt = float(np.clip(np.abs(n[2]), 0.75, 1.0))
         ray_dir = np.stack([
             (u_food - cx) / fx,
             (v_food - cy) / fy,
@@ -147,9 +145,10 @@ def calculate_volumetric_weight(mask_bool, depth_map_calibrated, fx, fy, cx, cy,
             Z_plane_cm = (t * ray_dir[valid_ray, 2]) * 100.0
             Z_top_cm = np.minimum(Z_food_cm[valid_ray], Z_plane_cm)
             heights = np.maximum(Z_plane_cm - Z_top_cm, 0.0)
-            # Exact perspective frustum cross-sectional area: (Z_plane^2 + Z_plane*Z_top + Z_top^2) / (3 * fx * fy)
+            # Mean slice area for a frustum with constant endpoint depths: (Z_plane^2 + Z_plane*Z_top + Z_top^2) / (3 * fx * fy)
             frustum_areas_cm2 = (Z_plane_cm ** 2 + Z_plane_cm * Z_top_cm + Z_top_cm ** 2) / (3.0 * fx * fy)
-            pixel_areas_cm2 = (Z_plane_cm ** 2) / (fx * fy * cos_tilt)
+            # Local plane area per unit image area for p = Z_plane * ray_dir.
+            pixel_areas_cm2 = Z_plane_cm ** 2 / (fx * fy * denom[valid_ray])
             bulk_volume = float(np.sum(frustum_areas_cm2 * heights))
             
             # If food item is outside or below tilted single container plane, fallback to percentile
