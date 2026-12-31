@@ -1,0 +1,24 @@
+{
+  "source": "https://www.fao.org/4/ap815e/ap815e.pdf#page=16",
+  "note": "Midpoint is an equal-weight assumption across two preparations, not a measured population mean.",
+  "depth_cm": 3,
+  "volume_ml": 198.04018831837968,
+  "predictions": {
+    "previous": {
+      "g_per_ml": 0.67,
+      "grams": 132.6869261733144
+    },
+    "boiled_with_fat": {
+      "g_per_ml": 0.7,
+      "grams": 138.62813182286575
+    },
+    "midpoint": {
+      "g_per_ml": 0.715,
+      "grams": 141.59873464764146
+    },
+    "boiled": {
+      "g_per_ml": 0.73,
+      "grams": 144.56933747241717
+    }
+  }
+}

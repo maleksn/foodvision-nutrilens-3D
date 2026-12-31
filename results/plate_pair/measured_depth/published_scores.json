@@ -1,0 +1,25 @@
+{
+  "reference_g": 180,
+  "scores": {
+    "previous": {
+      "display_g": 132.7,
+      "shortfall_g": 47.3,
+      "error_pct": 26.28
+    },
+    "boiled_with_fat": {
+      "display_g": 138.6,
+      "shortfall_g": 41.4,
+      "error_pct": 23.0
+    },
+    "midpoint": {
+      "display_g": 141.6,
+      "shortfall_g": 38.4,
+      "error_pct": 21.33
+    },
+    "boiled": {
+      "display_g": 144.6,
+      "shortfall_g": 35.4,
+      "error_pct": 19.67
+    }
+  }
+}

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NutriLens · Portion lab</title>
+    <link rel="stylesheet" href="/ui/style.css" />
+    <script defer src="/ui/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label="NutriLens home"
+          ><svg width="39" height="39" viewBox="0 0 40 40" fill="none">
+            <rect width="40" height="40" rx="12" fill="#10604d" />
+            <g stroke="#bdf9c6" stroke-width="2.2" stroke-linecap="round">
+              <path d="M9 15v-5h6m10 0h6v5M9 25v5h6m10 0h6v-5" />
+              <circle cx="20" cy="20" r="6.4" />
+            </g></svg
+          >NutriLens <small>3D</small></a
+        >
+        <nav>
+          <button data-page="setup">Analysis</button
+          ><button data-page="recipe">Recipe</button
+          ><button data-page="history">History</button>
+        </nav>
+        <span class="local"><i></i>Local workspace</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="setup">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">PORTION LAB</div>
+            <h1>Estimate a portion</h1>
+            <p>
+              Photograph the same plate from above, with the entire rim in view.
+            </p>
+          </div>
+          <button id="demo" class="outline">↺ &nbsp; Load rice demo</button>
+        </div>
+        <form id="analysis">
+          <div class="columns">
+            <article>
+              <div class="row">
+                <h2>Plate photos</h2>
+                <span class="pill" id="sample">Rice demo</span>
+              </div>
+              <div class="photos" id="photos"></div>
+              <div class="row foot">
+                <span>JPG, PNG or WebP · up to 25 MB each</span
+                ><button type="button" class="link" id="clear">
+                  Clear photos
+                </button>
+              </div>
+            </article>
+            <article class="settings">
+              <h2>Analysis settings</h2>
+              <label
+                >Depth model<select id="model">
+                  <option value="dav2">Depth Anything V2 · Indoor Large</option>
+                  <option value="metric3d">Metric3D · Single photo</option>
+                </select></label
+              >
+              <p id="method"></p>
+              <div class="pair">
+                <label
+                  >Outer diameter
+                  <div class="unit">
+                    <input
+                      id="diameter"
+                      type="number"
+                      min="1"
+                      max="100"
+                      step="any"
+                      required
+                      value="18"
+                    /><span>cm</span>
+                  </div></label
+                >
+                <label
+                  >Focal length
+                  <div class="unit">
+                    <input
+                      id="focal"
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="any"
+                      placeholder="Auto"
+                      value="23"
+                    /><span>mm</span>
+                  </div></label
+                >
+              </div>
+              <p>
+                Measure straight across the rim. Use the 35 mm equivalent focal
+                length or leave blank for EXIF, then 23 mm.
+              </p>
+              <div class="row recipeCard">
+                <div>
+                  <small>FOOD RECIPE</small><strong id="current"></strong>
+                  <p id="rho"></p>
+                </div>
+                <button type="button" class="link" data-page="recipe">
+                  Edit ↗
+                </button>
+              </div>
+              <button type="submit" id="start" class="primary">
+                Start analysis &nbsp; →
+              </button>
+            </article>
+          </div>
+        </form>
+      </section>
+      <section id="recipe" hidden>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">INPUTS</div>
+            <h1>Food recipe</h1>
+            <p>
+              Describe what the detector should look for. Use English food
+              names.
+            </p>
+          </div>
+        </div>
+        <article class="narrow">
+          <form id="recipeForm">
+            <div class="row">
+              <h2>Detection prompts</h2>
+              <button class="link" type="button" id="rice">
+                Restore rice recipe
+              </button>
+            </div>
+            <label
+              >Food names, one per line<textarea
+                id="names"
+                required
+                maxlength="500"
+                rows="5"
+              ></textarea>
+            </label>
+            <p>
+              Grounding DINO uses these names to find food. Synonyms can refer
+              to the same portion. Avoid listing the plate or bowl.
+            </p>
+            <label
+              >Bulk density override (optional)
+              <div class="unit">
+                <input
+                  id="density"
+                  min="0.001"
+                  max="10"
+                  step="any"
+                  type="number"
+                  placeholder="Food density table"
+                /><span>g/mL</span>
+              </div></label
+            >
+            <p>
+              Applies to a single detected portion. Leave blank for the food
+              table. Cooked white and yellow rice use 0.715 g/mL. The density
+              already accounts for air gaps.
+            </p>
+            <div class="row actions">
+              <button type="button" class="outline" data-page="setup">
+                Cancel</button
+              ><button class="primary">Save recipe &nbsp; ✓</button>
+            </div>
+          </form>
+        </article>
+      </section>
+      <section id="history" hidden>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">LOCAL ARCHIVE</div>
+            <h1>Run history</h1>
+            <p>
+              Open an analysis to inspect its images, recipe and measurements.
+            </p>
+          </div>
+          <button class="primary" data-page="setup">New analysis +</button>
+        </div>
+        <article id="runs"></article>
+      </section>
+      <section id="progress" hidden>
+        <article class="waiting">
+          <div class="spinner"></div>
+          <div class="eyebrow">ANALYSIS IN PROGRESS</div>
+          <h1 id="step"></h1>
+          <p>
+            Initial loading may take several minutes. Keep the server window
+            open.
+          </p>
+          <p id="clock"></p>
+        </article>
+      </section>
+      <section id="result" hidden>
+        <div class="heading">
+          <div>
+            <div class="eyebrow" id="runid"></div>
+            <h1 id="title"></h1>
+          </div>
+          <button class="outline" data-page="setup">
+            ← &nbsp; New analysis
+          </button>
+        </div>
+        <div id="summary"></div>
+        <div id="gallery" class="columns">
+          <article class="viewer">
+            <div class="row">
+              <h2 id="caption"></h2>
+              <button id="zoom" class="link">⛶ &nbsp; Zoom</button>
+            </div>
+            <button id="picture"><img id="shown" alt="Stage output" /></button>
+            <p id="detail"></p>
+            <a id="download" download>↓ Save image</a>
+          </article>
+          <article>
+            <h2>Pipeline stages</h2>
+            <div id="stages"></div>
+          </article>
+        </div>
+        <article id="report"></article>
+      </section>
+      <p id="error" role="alert" hidden></p>
+      <footer>
+        NutriLens 3D &nbsp; / &nbsp; Research prototype &nbsp; · &nbsp;
+        Estimates are experimental. Runs are saved on this computer.
+      </footer>
+    </main>
+    <dialog id="modal">
+      <div class="row">
+        <strong id="zoomTitle"></strong>
+        <div>
+          <button id="minus">−</button><button id="fit">Fit</button
+          ><button id="plus">+</button
+          ><button id="close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div id="pan">
+        <img alt="Magnified analysis" id="large" draggable="false" />
+      </div>
+    </dialog>
+  </body>
+</html>

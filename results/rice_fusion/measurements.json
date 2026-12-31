@@ -1,0 +1,88 @@
+{
+  "inputs": {
+    "model": "dav2",
+    "image_sha256": "00e574a9ec7ea1dcc06ac860d2f2f1bd91af4aa0be6150d5b4d3476a5f6fb77a",
+    "fx_px": 850.5403008786845,
+    "valid_depth_fraction": 1.0,
+    "rim_candidate": [
+      491.4000244140625,
+      733.800048828125,
+      402.8800048828125
+    ],
+    "mask_sha256": "dd5336bfef7095a15f6654b5e92a1cfe4ed7cd86ebbbe01555068abbfd4de501"
+  },
+  "diameter_cm": 20,
+  "focal_35mm": 23,
+  "checks": [
+    {
+      "rotation": 0,
+      "scale": 0.16721776076127562,
+      "mass_g": 42.5
+    },
+    {
+      "rotation": 90,
+      "scale": 0.18499277619383425,
+      "mass_g": 75.9
+    },
+    {
+      "rotation": 180,
+      "scale": 0.17494577153602034,
+      "mass_g": 60.1
+    },
+    {
+      "rotation": 270,
+      "scale": 0.1778840711404562,
+      "mass_g": 81.6
+    }
+  ],
+  "runs": {
+    "baseline": {
+      "weight_g": 42.5,
+      "bulk_volume_cm3": 63.5,
+      "below_floor_fraction": 0.17568323734915298,
+      "volume_above_cm3": 1.2,
+      "cavity_volume_cm3": 62.3,
+      "density_g_cm3": 0.67,
+      "depth_cm": 1.1543650304651558,
+      "source": "exposed_plate_fit",
+      "sectors": 12,
+      "passes_geometry": true
+    },
+    "rim_only": {
+      "weight_g": 45.1,
+      "bulk_volume_cm3": 67.3,
+      "below_floor_fraction": 0.16031256344612094,
+      "volume_above_cm3": 0.4,
+      "cavity_volume_cm3": 66.9,
+      "density_g_cm3": 0.67,
+      "depth_cm": 1.329729028910053,
+      "source": "exposed_plate_fit",
+      "sectors": 12,
+      "passes_geometry": true
+    },
+    "fusion_only": {
+      "weight_g": 65.1,
+      "bulk_volume_cm3": 97.2,
+      "below_floor_fraction": 0.07663548625107085,
+      "volume_above_cm3": 0.0,
+      "cavity_volume_cm3": 97.2,
+      "density_g_cm3": 0.67,
+      "depth_cm": 1.7543087580965426,
+      "source": "exposed_plate_fit",
+      "sectors": 12,
+      "passes_geometry": true
+    },
+    "both": {
+      "weight_g": 70.4,
+      "bulk_volume_cm3": 105.0,
+      "below_floor_fraction": 0.06131433127169548,
+      "volume_above_cm3": 0.0,
+      "cavity_volume_cm3": 105.0,
+      "density_g_cm3": 0.67,
+      "depth_cm": 2.076055950068404,
+      "source": "exposed_plate_fit",
+      "sectors": 12,
+      "passes_geometry": true
+    }
+  }
+}

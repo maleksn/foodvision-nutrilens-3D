@@ -1,0 +1,34 @@
+[
+  {
+    "degrees_ccw": 0,
+    "scale": 0.16721776076127562,
+    "calibration": "success",
+    "depth_cm": 1.1543650304651578,
+    "raw_mass_g": 42.5,
+    "below_floor": 0.17568323734915298
+  },
+  {
+    "degrees_ccw": 90,
+    "scale": 0.18499277619383425,
+    "calibration": "success",
+    "depth_cm": 1.926537743879903,
+    "raw_mass_g": 75.9,
+    "below_floor": 0.07225306150745507
+  },
+  {
+    "degrees_ccw": 180,
+    "scale": 0.17494577153602034,
+    "calibration": "success",
+    "depth_cm": 1.6931382949567766,
+    "raw_mass_g": 60.1,
+    "below_floor": 0.10557929712839761
+  },
+  {
+    "degrees_ccw": 270,
+    "scale": 0.1778840711404562,
+    "calibration": "success",
+    "depth_cm": 1.9895701010144475,
+    "raw_mass_g": 81.6,
+    "below_floor": 0.054683747394066645
+  }
+]

@@ -1,0 +1,52 @@
+{
+  "diameter_cm": 20.0,
+  "focal_equiv_mm": 23.0,
+  "density": 0.67,
+  "rotation_deg": 42.548433024947464,
+  "outline_iou": 0.9926296453556094,
+  "matches": 220,
+  "area_cm2": 151.29349870487425,
+  "food_outside": 0.0,
+  "full": {
+    "scales": [
+      0.18092593759857672,
+      0.1976908346936046,
+      0.18966213817971614,
+      0.20002555412073275
+    ],
+    "depth_cm": 2.55672415854227,
+    "source": "exposed_plate_fit",
+    "sectors": 12
+  },
+  "empty": {
+    "scales": [
+      0.30026152580687254,
+      0.33038835413624107,
+      0.2916635836566475,
+      0.3057834823784654
+    ],
+    "depth_cm": 3.6134028571391665,
+    "source": "exposed_plate_fit",
+    "sectors": 12
+  },
+  "full_only": {
+    "weight_g": 109.1,
+    "bulk_volume_cm3": 162.8,
+    "below_floor_fraction": 0.04557908543102925,
+    "volume_above_cm3": 0.0
+  },
+  "empty_depth_same_profile": {
+    "weight_g": 207.7,
+    "bulk_volume_cm3": 310.1,
+    "below_floor_fraction": 0.0009428546090187311,
+    "volume_above_cm3": 0.0
+  },
+  "paired": {
+    "weight_g": 196.5,
+    "bulk_volume_cm3": 293.2,
+    "below_floor_fraction": 0.005825161148788992,
+    "volume_above_cm3": 0.0,
+    "exposed_plate_median_absolute_disagreement_cm": 0.19447855021942217,
+    "exposed_plate_signed_median_cm": 0.18649515561467478
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "same_density": [
+    {
+      "depth_cm": 2.2929703140774453,
+      "density": 0.67,
+      "volume_ml": 118.51815588638728,
+      "grams": 79.4,
+      "below_floor_fraction": 0.045677104969590605,
+      "above_ml": 0.0
+    },
+    {
+      "depth_cm": 3.0,
+      "density": 0.67,
+      "volume_ml": 198.04018831837968,
+      "grams": 132.7,
+      "below_floor_fraction": 0.0040421390663872335,
+      "above_ml": 0.0
+    },
+    {
+      "depth_cm": 3.24462624850211,
+      "density": 0.67,
+      "volume_ml": 226.0106234772198,
+      "grams": 151.4,
+      "below_floor_fraction": 0.0009521898031674314,
+      "above_ml": 0.0
+    }
+  ],
+  "density_sensitivity": [
+    {
+      "depth_cm": 3.0,
+      "density": 0.6,
+      "volume_ml": 198.04018831837968,
+      "grams": 118.8,
+      "below_floor_fraction": 0.0040421390663872335,
+      "above_ml": 0.0
+    },
+    {
+      "depth_cm": 3.0,
+      "density": 0.7,
+      "volume_ml": 198.04018831837965,
+      "grams": 138.6,
+      "below_floor_fraction": 0.0040421390663872335,
+      "above_ml": 0.0
+    },
+    {
+      "depth_cm": 3.0,
+      "density": 0.8,
+      "volume_ml": 198.04018831837968,
+      "grams": 158.4,
+      "below_floor_fraction": 0.0040421390663872335,
+      "above_ml": 0.0
+    },
+    {
+      "depth_cm": 3.0,
+      "density": 0.9,
+      "volume_ml": 198.04018831837968,
+      "grams": 178.2,
+      "below_floor_fraction": 0.0040421390663872335,
+      "above_ml": 0.0
+    }
+  ]
+}

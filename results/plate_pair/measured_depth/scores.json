@@ -1,0 +1,23 @@
+{
+  "reference_g": 180,
+  "errors": [
+    {
+      "depth_cm": 2.2929703140774453,
+      "error_g": -100.6,
+      "absolute_pct": 55.89
+    },
+    {
+      "depth_cm": 3.0,
+      "error_g": -47.3,
+      "absolute_pct": 26.28
+    },
+    {
+      "depth_cm": 3.24462624850211,
+      "error_g": -28.6,
+      "absolute_pct": 15.89
+    }
+  ],
+  "implied_density_if_volume_exact": 0.9089064271673114,
+  "implied_volume_ml_if_density_exact": 268.65671641791045,
+  "relative_error_reduction_from_full_pct": 52.98
+}

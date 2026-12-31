@@ -1,0 +1,78 @@
+{
+  "controls": {
+    "ideal": {
+      "scale": 0.9883407095443565,
+      "depth_cm": 1.0655782719145068,
+      "volume": 247.6,
+      "true_volume": 266.74146785641085,
+      "error_pct": -7.176037535609147
+    },
+    "times_five": {
+      "scale": 0.1976681419088709,
+      "depth_cm": 1.065578271914506,
+      "volume": 247.6,
+      "true_volume": 266.74146785641085,
+      "error_pct": -7.176037535609147
+    },
+    "plus_84cm": {
+      "scale": 0.19900970640711008,
+      "depth_cm": 0.10166204987847496,
+      "volume": 47.2,
+      "true_volume": 266.74146785641085,
+      "error_pct": -82.30496353667509
+    },
+    "known_plane": {
+      "depth_cm": 1.4999999999416656,
+      "volume": 266.7,
+      "true_volume": 266.74146785641085,
+      "error_pct": -0.015546085407758259
+    },
+    "inner_band": {
+      "depth_cm": 1.4102291421820774,
+      "volume": 265.1,
+      "true_volume": 266.74146785641085,
+      "error_pct": -0.6153778299272328
+    }
+  },
+  "rice": {
+    "metric3d": {
+      "center_mask_coverage": 0.9969171876593375,
+      "raw_mass_g": 6.2,
+      "depth_cm": 1.0039774252778608,
+      "median_above_rim_cm": -1.0485884146094158,
+      "percent_above_rim": 0.0,
+      "center_above_rim_cm": -1.0244893433047508,
+      "visible_inner_plate_above_rim_cm": -0.7755034830395644,
+      "exact_ray_g": 6.469194562797302,
+      "narrow_rim_depth_cm": 1.188351293018335,
+      "narrow_rim_g": 8.6,
+      "projected_thickness_cm": 0.0732484076433121
+    },
+    "dav2": {
+      "center_mask_coverage": 0.9969171876593375,
+      "raw_mass_g": 42.5,
+      "depth_cm": 1.1543650304651591,
+      "median_above_rim_cm": -0.5944789285269039,
+      "percent_above_rim": 7.34068524286556,
+      "center_above_rim_cm": -0.5229955225086975,
+      "visible_inner_plate_above_rim_cm": -1.2250764419546627,
+      "exact_ray_g": 44.57402840965809,
+      "narrow_rim_depth_cm": 1.329729028910057,
+      "narrow_rim_g": 45.1,
+      "projected_thickness_cm": 0.5059760956175299
+    },
+    "moge2": {
+      "center_mask_coverage": 0.9969171876593375,
+      "raw_mass_g": 33.0,
+      "depth_cm": 0.5442023891565839,
+      "median_above_rim_cm": -0.20525844455838538,
+      "percent_above_rim": 33.9957314687808,
+      "center_above_rim_cm": 0.19530600506396922,
+      "visible_inner_plate_above_rim_cm": -0.5782588136369711,
+      "exact_ray_g": 33.564334442054765,
+      "narrow_rim_depth_cm": 0.6311349137641901,
+      "narrow_rim_g": 33.0,
+      "projected_thickness_cm": 0.3934557063048683
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "status": "success",
+  "elapsed_seconds": 28.78,
+  "total_meal": {
+    "weight_g": 161.6,
+    "calories": 210.1,
+    "protein_g": 4.4,
+    "carbs_g": 45.6,
+    "fat_g": 0.5
+  },
+  "items": [
+    {
+      "label": "cooked rice yellow rice",
+      "weight_g": 161.6,
+      "volume_above_cm3": 0.0,
+      "cavity_volume_cm3": 226.0,
+      "contact_area_cm2": 122.6,
+      "cavity_applied": true,
+      "median_surface_above_rim_cm": -1.1024509132481912,
+      "below_floor_fraction": 0.0009521898031674314,
+      "cavity_skip_reason": null,
+      "plane_source": "rim_annulus",
+      "bulk_volume_cm3": 226.0,
+      "net_volume_cm3": 226.0,
+      "density_g_cm3": 0.715,
+      "density_source": "table",
+      "density_basis": "bulk_as_served",
+      "porosity": 0.0,
+      "reference_porosity": 0.18,
+      "box": [
+        398,
+        933,
+        1539,
+        2108
+      ],
+      "macros": {
+        "calories": 210.1,
+        "protein_g": 4.4,
+        "carbs_g": 45.6,
+        "fat_g": 0.5,
+        "source": "Standard Nutritional Reference",
+        "matched_desc": "White rice, cooked (seasoned)"
+      }
+    }
+  ],
+  "calibration": {
+    "method": "empty_plate_profile",
+    "depth_model": "dav2_metric_indoor_large",
+    "container_detected": true,
+    "container_type": "salad_plate",
+    "calib_status": "success",
+    "known_container_cm": 18.0,
+    "diameter_source": "input",
+    "focal_length_35mm": 23.0,
+    "cavity_depth_cm": 3.24462624850211,
+    "cavity_source": "empty_plate",
+    "visible_sectors": 12,
+    "plane_source": "rim_annulus",
+    "empty": {
+      "scales": [
+        0.2702353732261853,
+        0.29734951872261695,
+        0.2624972252909828,
+        0.27520513414061887
+      ],
+      "grid_px": [
+        960,
+        1280
+      ],
+      "rim_px": [
+        474.976318359375,
+        770.4868774414062,
+        354.9458312988281
+      ],
+      "focal_35mm": 23.0
+    },
+    "full": {
+      "scales": [
+        0.16284258088457348,
+        0.1778826371864102,
+        0.17071427156149027,
+        0.1800267403791322
+      ],
+      "grid_px": [
+        960,
+        1280
+      ],
+      "rim_px": [
+        478.2662658691406,
+        765.7526245117188,
+        373.2897186279297
+      ],
+      "focal_35mm": 23.0
+    }
+  },
+  "annotated_image_path": "results/plate_pair/primary/output.jpg",
+  "ingredients": [
+    "cooked rice",
+    "yellow rice",
+    "rice"
+  ]
+}

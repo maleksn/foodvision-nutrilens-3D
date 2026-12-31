@@ -1,0 +1,22 @@
+{
+  "reference_g": 180,
+  "diameter_cm": 18.0,
+  "full_only": {
+    "g": 79.4,
+    "signed_error_g": -100.6,
+    "absolute_error_pct": 55.89,
+    "geometry_check": true
+  },
+  "empty_depth_same_profile": {
+    "g": 151.4,
+    "signed_error_g": -28.6,
+    "absolute_error_pct": 15.89,
+    "geometry_check": true
+  },
+  "paired": {
+    "g": 143.2,
+    "signed_error_g": -36.8,
+    "absolute_error_pct": 20.44,
+    "geometry_check": true
+  }
+}

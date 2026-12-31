@@ -1,0 +1,83 @@
+{
+  "status": "success",
+  "elapsed_seconds": 21.69,
+  "total_meal": {
+    "weight_g": 33.0,
+    "calories": 42.9,
+    "protein_g": 0.9,
+    "carbs_g": 9.3,
+    "fat_g": 0.1
+  },
+  "items": [
+    {
+      "label": "rice",
+      "weight_g": 33.0,
+      "volume_above_cm3": 12.2,
+      "cavity_volume_cm3": 37.1,
+      "contact_area_cm2": 125.3,
+      "cavity_applied": true,
+      "median_surface_above_rim_cm": -0.20525758278668133,
+      "below_floor_fraction": 0.18871661805558995,
+      "cavity_skip_reason": null,
+      "plane_source": "rim_annulus",
+      "bulk_volume_cm3": 49.3,
+      "net_volume_cm3": 49.3,
+      "density_g_cm3": 0.67,
+      "density_source": "table",
+      "density_basis": "bulk_as_served",
+      "porosity": 0.0,
+      "reference_porosity": 0.18,
+      "box": [
+        190,
+        444,
+        775,
+        955
+      ],
+      "macros": {
+        "calories": 42.9,
+        "protein_g": 0.9,
+        "carbs_g": 9.3,
+        "fat_g": 0.1,
+        "source": "Standard Nutritional Reference",
+        "matched_desc": "White rice, cooked"
+      }
+    }
+  ],
+  "calibration": {
+    "container_detected": true,
+    "container_type": "salad_plate",
+    "resolved_container_type": "salad_plate",
+    "fallback_container_used": false,
+    "scale_factor": 0.1891,
+    "focal_length_35mm": 23.0,
+    "focal_source": "input",
+    "diameter_source": "input",
+    "camera_distance_cm": 21.6,
+    "calib_method": "hough_rim_plane",
+    "calib_status": "success",
+    "estimated_container_cm": 105.8,
+    "known_container_cm": 20.0,
+    "plane_source": "rim_annulus",
+    "cavity_depth_cm": 0.5442023891565839,
+    "cavity_source": "exposed_plate_fit",
+    "visible_sectors": 12
+  },
+  "annotated_image_path": "results/depth_comparison/moge2.jpg",
+  "ingredients": [
+    "cooked rice",
+    "yellow rice",
+    "rice"
+  ],
+  "experiment": {
+    "model": "moge2",
+    "image_sha256": "00e574a9ec7ea1dcc06ac860d2f2f1bd91af4aa0be6150d5b4d3476a5f6fb77a",
+    "fx_px": 850.5403008786845,
+    "valid_depth_fraction": 1.0,
+    "rim_candidate": [
+      491.4000244140625,
+      733.800048828125,
+      402.8800048828125
+    ],
+    "mask_sha256": "dd5336bfef7095a15f6654b5e92a1cfe4ed7cd86ebbbe01555068abbfd4de501"
+  }
+}

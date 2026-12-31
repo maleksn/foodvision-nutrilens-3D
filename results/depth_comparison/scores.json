@@ -1,0 +1,53 @@
+{
+  "reference_g": 140.0,
+  "shared_inputs": {
+    "image_sha256": "00e574a9ec7ea1dcc06ac860d2f2f1bd91af4aa0be6150d5b4d3476a5f6fb77a",
+    "fx_px": 850.5403008786845,
+    "rim_candidate": [
+      491.4000244140625,
+      733.800048828125,
+      402.8800048828125
+    ],
+    "mask_sha256": "dd5336bfef7095a15f6654b5e92a1cfe4ed7cd86ebbbe01555068abbfd4de501",
+    "ingredients": [
+      "cooked rice",
+      "yellow rice",
+      "rice"
+    ]
+  },
+  "results": [
+    {
+      "model": "metric3d",
+      "status": "inconsistent_geometry",
+      "accepted": false,
+      "raw_g": 6.2,
+      "signed_error_g": -133.8,
+      "absolute_error_pct": 95.57,
+      "volume_cm3": 9.2,
+      "cavity_cm": 1.0039774252778608,
+      "below_floor_fraction": 0.6115587071599412
+    },
+    {
+      "model": "dav2",
+      "status": "success",
+      "accepted": true,
+      "raw_g": 42.5,
+      "signed_error_g": -97.5,
+      "absolute_error_pct": 69.64,
+      "volume_cm3": 63.5,
+      "cavity_cm": 1.1543650304651591,
+      "below_floor_fraction": 0.17568323734915298
+    },
+    {
+      "model": "moge2",
+      "status": "success",
+      "accepted": true,
+      "raw_g": 33.0,
+      "signed_error_g": -107.0,
+      "absolute_error_pct": 76.43,
+      "volume_cm3": 49.3,
+      "cavity_cm": 0.5442023891565839,
+      "below_floor_fraction": 0.18871661805558995
+    }
+  ]
+}

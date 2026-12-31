@@ -1,0 +1,71 @@
+{
+  "status": "inconsistent_geometry",
+  "elapsed_seconds": 28.12,
+  "total_meal": {
+    "weight_g": 6.2,
+    "calories": 8.0,
+    "protein_g": 0.2,
+    "carbs_g": 1.7,
+    "fat_g": 0.0
+  },
+  "items": [
+    {
+      "label": "rice",
+      "weight_g": 6.2,
+      "volume_above_cm3": 0.0,
+      "cavity_volume_cm3": 9.2,
+      "contact_area_cm2": 125.6,
+      "cavity_applied": true,
+      "median_surface_above_rim_cm": -1.0485887850279882,
+      "below_floor_fraction": 0.6115587071599412,
+      "cavity_skip_reason": null,
+      "plane_source": "rim_annulus",
+      "bulk_volume_cm3": 9.2,
+      "net_volume_cm3": 9.2,
+      "density_g_cm3": 0.67,
+      "density_source": "table",
+      "density_basis": "bulk_as_served",
+      "porosity": 0.0,
+      "reference_porosity": 0.18,
+      "box": [
+        190,
+        444,
+        775,
+        955
+      ],
+      "macros": {
+        "calories": 8.0,
+        "protein_g": 0.2,
+        "carbs_g": 1.7,
+        "fat_g": 0.0,
+        "source": "Standard Nutritional Reference",
+        "matched_desc": "White rice, cooked"
+      }
+    }
+  ],
+  "calibration": {
+    "container_detected": true,
+    "container_type": "salad_plate",
+    "resolved_container_type": "salad_plate",
+    "fallback_container_used": false,
+    "scale_factor": 0.2239,
+    "focal_length_35mm": 23.0,
+    "focal_source": "input",
+    "diameter_source": "preset",
+    "camera_distance_cm": 21.7,
+    "calib_method": "hough_rim_plane",
+    "calib_status": "success",
+    "estimated_container_cm": 89.3,
+    "known_container_cm": 20.0,
+    "plane_source": "rim_annulus",
+    "cavity_depth_cm": 1.0039774252778608,
+    "cavity_source": "exposed_plate_fit",
+    "visible_sectors": 12
+  },
+  "annotated_image_path": "results/rice_default.jpg",
+  "ingredients": [
+    "cooked rice",
+    "yellow rice",
+    "rice"
+  ]
+}

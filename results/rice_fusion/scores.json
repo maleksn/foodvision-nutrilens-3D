@@ -1,0 +1,37 @@
+{
+  "reference_g": 140,
+  "results": {
+    "baseline": {
+      "mass_g": 42.5,
+      "abs_error_g": 97.5,
+      "abs_error_pct": 69.64,
+      "gain_g": 0.0,
+      "gain_pct_points": 0.0,
+      "relative_error_reduction_pct": 0.0
+    },
+    "rim_only": {
+      "mass_g": 45.1,
+      "abs_error_g": 94.9,
+      "abs_error_pct": 67.79,
+      "gain_g": 2.6,
+      "gain_pct_points": 1.86,
+      "relative_error_reduction_pct": 2.67
+    },
+    "fusion_only": {
+      "mass_g": 65.1,
+      "abs_error_g": 74.9,
+      "abs_error_pct": 53.5,
+      "gain_g": 22.6,
+      "gain_pct_points": 16.14,
+      "relative_error_reduction_pct": 23.18
+    },
+    "both": {
+      "mass_g": 70.4,
+      "abs_error_g": 69.6,
+      "abs_error_pct": 49.71,
+      "gain_g": 27.9,
+      "gain_pct_points": 19.93,
+      "relative_error_reduction_pct": 28.62
+    }
+  }
+}

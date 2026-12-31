@@ -1,497 +1,165 @@
-# NutriLens 3D: Monocular Food Volume & Macronutrient Estimation Pipeline
-### Technical Research Report & System Documentation
-**Target Environment:** WSL2 (Ubuntu 22.04 LTS) | NVIDIA GeForce RTX 3060 12GB | Python 3.10 | FastAPI | PyTorch 2.5.1+cu124  
-**Primary Application:** React Native Expo Mobile App Integration  
-**Author:** Malek Abu Snaineh - Department of Computer Science, Palestine Polytechnic University
-
----
-
-## Executive Summary
-NutriLens 3D is a local, privacy-preserving, zero-shot computer vision system designed to estimate food mass (grams) and nutritional macronutrients (calories, protein, carbohydrates, fats) from a **single uncalibrated smartphone photo** without requiring physical fiducial markers (e.g., coins, credit cards, or checkerboards).
-
-On one Samsung Galaxy S23 Ultra photo, the corrected geometry returned 166.3 g of rice against a 140.0 g scale reading. Both reruns overestimated the serving by 26.3 g (18.79%). [8]
-
----
-
-## 1. Deep Learning Model Stack
-
-The pipeline uses three foundational computer vision models running concurrently in local GPU/CPU memory (cached on disk `D:` at `/mnt/d/AI_Models_Cache/` to preserve system drive space):
-
-```
-+---------------------------------------------------------------------------------------+
-|                                    INPUT IMAGE                                        |
-|                          (Smartphone Photo, e.g. S23 Ultra)                           |
-+-------------------------------------------+-------------------------------------------+
-                                            |
-                    +-----------------------+-----------------------+
-                    |                                               |
-                    v                                               v
-+---------------------------------------+       +---------------------------------------+
-|         Grounding DINO (CPU)          |       |         Metric3D v2 (CUDA)            |
-|   `IDEA-Research/grounding-dino-tiny` |       |     `yvanyin/metric3d_vit_large`      |
-|  - Open-vocabulary 2D object detection|       |  - Monocular zero-shot metric depth   |
-|  - Dynamic text prompt queries        |       |  - Canonical camera space normalization|
-|  - NMS IoU overlap deduplication      |       |  - 3D point cloud backprojection      |
-+-------------------+-------------------+       +-------------------+-------------------+
-                    |                                               |
-                    v                                               |
-+---------------------------------------+                           |
-|           SAM 2.1 (CUDA)              |                           |
-|       `facebook/sam2.1-hiera-large`   |                           |
-|  - Sub-pixel instance segmentation    |                           |
-|  - Precise food contact masks         |                           |
-+-------------------+-------------------+                           |
-                    |                                               |
-                    +-----------------------+-----------------------+
-                                            |
-                                            v
-                    +-----------------------------------------------+
-                    |     Container Auto-Calibration & Cavity Model |
-                    |       (Hough Transform + Concave Bed Model)   |
-                    +-----------------------+-----------------------+
-                                            |
-                                            v
-                    +-----------------------------------------------+
-                    |       3D Volume & Mass Integration Engine     |
-                    |         (Porosity Adjustment + Density)       |
-                    +-----------------------+-----------------------+
-                                            |
-                                            v
-                    +-----------------------------------------------+
-                    |        USDA FoodData Central API Client       |
-                    |         (Real-time Nutrition & Macros)        |
-                    +-----------------------+-----------------------+
-                                            |
-                                            v
-                    +-----------------------------------------------+
-                    |         React Native Expo JSON Payload        |
-                    |             (Item weights, macros)            |
-                    +-----------------------------------------------+
-```
-
-### Model Specifications
-| Model Component | Architecture / HuggingFace ID | Compute Device | Memory Footprint | Primary Role |
-| :--- | :--- | :--- | :--- | :--- |
-| **2D Detection** | `IDEA-Research/grounding-dino-tiny` | CPU | ~780 MB RAM | Open-vocabulary candidate localization (food items & plates) |
-| **Segmentation** | `sam2.1_hiera_large.pt` (Meta AI) | CUDA (RTX 3060) | ~2.8 GB VRAM | High-precision binary masks for irregular food boundaries |
-| **Metric Depth** | `metric3d_vit_large` (YvanYin) | CUDA (RTX 3060) | ~3.1 GB VRAM | Continuous metric depth estimation ($Z$ in meters) |
-| **Nutrition Lookup**| USDA FoodData Central REST API | Cloud HTTP | Lightweight | Nutrient lookup for the estimated serving mass |
-
----
+# NutriLens 3D — portion mass from a known food and an empty plate
 
-## 2. Container Calibration and Cavity Modeling
-
-The pipeline uses the preset plate diameter to estimate scene scale. When every reconstructed length is multiplied by the same factor, the reconstructed volume scales by the cube of that factor. The dish cavity depth is a separate preset in centimeters. Section 3 gives the geometry and section 6 reports the single-image benchmark. [3]
-
----
-
-## 3. Mathematical & Physical Formulations
-
-### 1. Camera intrinsics
-
-Let $W,H$ be image dimensions in pixels and $f_{35}$ the 35 mm equivalent focal length. CIPA defines equivalence using the diagonal of a 36 × 24 mm frame. For square pixels, a rectilinear image and an equivalent focal length describing the delivered field of view, the corresponding estimate in pixels is [1]
-
-$$
-f_x=f_y\approx f_{35}\frac{\sqrt{W^2+H^2}}{\sqrt{(36\,\mathrm{mm})^2+(24\,\mathrm{mm})^2}}.
-$$
-
-The implementation in `main.py` uses this diagonal estimate and assumes a centered principal point $(c_x,c_y)=(W/2,H/2)$. Cropping can change the delivered field of view. [1, 2]
-
-### 2. 3D ray backprojection
-
-For an undistorted pinhole pixel $(u,v)$, let $Z$ be depth along the optical axis in meters. Its camera coordinates and unnormalized ray direction are [2]
+The primary demonstration uses one overhead photograph of the food and one of the same empty circular plate. Grounding DINO and SAM 2.1 locate and segment the food. Depth Anything V2 Metric Indoor Large estimates geometry from both photographs. Only the empty plate supplies the central dish depth. The API accepts neither a measured depth nor a reference weight.
 
-$$
-\mathbf q=\left((u-c_x)/f_x,\ (v-c_y)/f_y,\ 1\right),\qquad (X,Y,Z)=Z\mathbf q.
-$$
+**Development example** — 18 cm rim diameter, 23 mm equivalent focal length, automatically fitted depth 3.2446 cm, volume 226.01 mL and assumed rice bulk density 0.715 g/mL. The estimate was **161.6 g** against 180 g on the scale, an absolute percentage error of **10.22%**. This is a single development case. See [experiment history](#experiment-history) for failures and sensitivity to the assumed profile.
 
-### 3. Container metric scale calibration
+[Food photograph](full_plate.jpg) · [Empty plate](empty_plate.jpg) · [API output](results/plate_pair/primary/result.json) · [Annotated photo](results/plate_pair/primary/output.jpg)
 
-For valid container points expressed in centimeters, let $Q_p$ denote the $p$th percentile. The code estimates a diameter from the larger of two coordinate spans. It scales all three coordinates by the same dimensionless factor. The percentile choices and clipping limits come from `container_calibrator.py`. [3, 5]
+## Open the local studio
 
-$$
-D_{\rm est}=\max_{a\in\{X,Y\}}\bigl(Q_{98}(a)-Q_2(a)\bigr),\qquad
-s=\mathrm{clip}(D_{\rm known}/D_{\rm est},0.15,1.50),\qquad
-\mathbf p_{\rm calib}=s\mathbf p.
-$$
-
-Both diameters must use the same unit. The ratio applies on the valid-span path. A bound can prevent the rescaled span from reaching the preset diameter.
-
-### 4. Base plane fitting
-
-`volume_integrator.py` samples candidate planes in 100 RANSAC trials over the exposed container points, then refines the fit by orthogonal least squares. For fitted points with centroid $\bar{\mathbf p}$, the unit normal $\mathbf n$ is the right singular vector of the centered point matrix for the smallest singular value. The plane passes through the centroid. Substituting the camera ray $Z\mathbf q$ gives its intersection depth in the same length unit as the fitted points. [2, 6]
-
-$$
-\mathbf n\cdot\mathbf p+d=0,\qquad d=-\mathbf n\cdot\bar{\mathbf p},\qquad
-Z_{\rm plane}=-d/(\mathbf n\cdot\mathbf q).
-$$
-
-A visible intersection requires a nonzero denominator and positive depth.
-
-### 5. Food volume and mass
-
-**Above the rim.** Use centimeters for all depths below. Let $b$ be the base depth and $t=\min(Z_{\rm food},b)$ the clipped top depth. At axial depth $z$, one pinhole pixel spans $z/f_x$ by $z/f_y$ in a frontoparallel slice. Integrating that slice area gives the pixel frustum volume. The integral is exact for constant endpoint depths within the pixel. The image sum samples varying surfaces at pixel centers. [2, 3]
-
-$$
-\Delta V=\int_t^b\frac{z^2}{f_xf_y}\,dz
-=(b-t)\frac{b^2+bt+t^2}{3f_xf_y},\qquad
-V_{\rm above}\approx\sum_{\rm accepted\ food\ pixels}\Delta V.
-$$
-
-**Contact area.** The fitted-plane path samples the local footprint area at each accepted food pixel center. Here $\mathbf n$ is a unit normal and $\mathbf q$ is the pixel's ray direction. The area element follows from the magnitude of the cross product of the image-coordinate derivatives of $\mathbf p=b\mathbf q$. [2, 9]
-
-$$
-\frac{dA_{\rm plane}}{du\,dv}=\frac{b^2}{f_xf_y\,|\mathbf n\cdot\mathbf q|}.
-$$
-
-The implementation sums these samples to estimate $A_{\rm contact}$. On its fallback path, it uses the 95th percentile of food depths for $b$ and sums $Z_{\rm food}^2/(f_xf_y)$ over the food mask for contact area. [2, 5]
-
-**Below the rim.** Consider a circular well of radius $R$ and depth $H$. Assume its floor rises from the center as $H(r/R)^n$ for $0\le r\le R$ and $n>0$. When filled to the rim, the hidden thickness is $H[1-(r/R)^n]$. Integrating over the full disk gives the mean thickness as a fraction of $H$. [4]
-
-$$
-\alpha=\frac{1}{\pi R^2H}\int_0^R H[1-(r/R)^n]\,2\pi r\,dr
-=\frac{n}{n+2}.
-$$
-
-A paraboloid gives $\alpha=1/2$ at $n=2$. The pipeline uses 0.70, approximately the value at $n=4.67$. For a partially covered dish, the exact volume for this profile would require integrating the hidden thickness over the actual filled region. The implementation estimates it from area alone, using a project reference area of 145 cm². [4, 5]
-
-$$
-H_{\rm eff}=H\,\mathrm{clip}\left(\frac{A_{\rm contact}}{145\,\mathrm{cm^2}},0,1\right),\qquad
-V_{\rm cavity}\approx 0.70\,A_{\rm contact}H_{\rm eff},\qquad
-V_{\rm bulk}=V_{\rm above}+V_{\rm cavity}.
-$$
-
-**Mass.** Let $\Phi$ be the fraction of bulk volume occupied by gaps between food pieces, and $\rho_{\rm particle}$ the mass per unit volume of the pieces themselves, including their moisture. Neglecting the mass of air in the gaps gives [7]
-
-$$
-V_{\rm net}=(1-\Phi)V_{\rm bulk},\qquad
-M=\rho_{\rm particle}V_{\rm net}=\rho_{\rm bulk}V_{\rm bulk},\qquad
-\rho_{\rm bulk}=(1-\Phi)\rho_{\rm particle}.
-$$
-
-With volume in cm³ and density in g/cm³, mass is in grams. A density measured by weighing a filled cup already includes packing gaps and belongs in the bulk-density term. The rice density and porosity used in section 6 are project presets.
-
----
-
-## 4. System Architecture: User Selection vs. AI Automation
-
-To resolve the design question: *"Should the user choose the plate size or does AI choose automatically?"*, NutriLens implements the **Smart Hybrid Architecture (Zero-Friction Default + 1-Tap Override)**:
-
-1. **AI Auto-Selection by Default:**
-   The backend inspects container diameter in pixels, rim curvature, and distance. It automatically selects the optimal container preset (e.g. `salad_plate` $20\text{ cm}$ with $1.2\text{ cm}$ cavity). The user gets an immediate estimate without touching any setting.
-2. **Interactive 1-Tap Chips in React Native Expo:**
-   The API returns a `container_options` array in the JSON response. The mobile client renders these options as chips:
-   `[ Salad Plate 20cm ✓ | Dinner Plate 25cm | Deep Bowl 15cm | Flat Tray ]`
-   If the user wishes to switch containers, tapping a chip re-calculates the weight instantly on the client or via a lightweight query.
-
-```json
-"container_options": [
-  {
-    "id": "salad_plate",
-    "name_ar": "صحن وسط / مقعر (20 سم)",
-    "name_en": "Salad / Side Plate (20cm)",
-    "diameter_cm": 20.0,
-    "cavity_depth_cm": 1.2,
-    "is_selected": true
-  },
-  {
-    "id": "dinner_plate",
-    "name_ar": "صحن عشاء كبير (25 سم)",
-    "name_en": "Dinner Plate (25cm)",
-    "diameter_cm": 25.0,
-    "cavity_depth_cm": 0.6,
-    "is_selected": false
-  },
-  {
-    "id": "round_bowl",
-    "name_ar": "زبدية شوربة / حبوب (15 سم)",
-    "name_en": "Deep Bowl (15cm)",
-    "diameter_cm": 15.0,
-    "cavity_depth_cm": 3.5,
-    "is_selected": false
-  },
-  {
-    "id": "flat_tray",
-    "name_ar": "صينية / لوح مسطح (0 سم تجويف)",
-    "name_en": "Flat Board / Tray (0cm cavity)",
-    "diameter_cm": 25.0,
-    "cavity_depth_cm": 0.0,
-    "is_selected": false
-  }
-]
-```
-
----
-
-## 5. How to Use (Installation & Quickstart)
-
-### Repository Structure
-```text
-foodvision-nutrilens-3D/
-├── main.py                  # FastAPI server & end-to-end 3D inference pipeline
-├── container_calibrator.py  # Container/plate detection, Hough rim isolation & metric scale calibration
-├── volume_integrator.py     # Support plane fitting, power-law cavity modeling & porosity integration
-├── usda_client.py           # USDA FoodData Central API client + offline nutritional fallback
-├── requirements.txt         # Python dependencies
-├── .env.example             # Environment variable template (USDA_API_KEY, SAM2_CHECKPOINT)
-├── recipe.example.json      # Optional default ingredients list template
-└── assets/                  # Sample photos and benchmark overlays
-```
-
-### 5.1 Prerequisites & Installation
-
-* **Python:** `3.10+`
-* **Hardware:** NVIDIA GPU with CUDA (`>= 6 GB VRAM` recommended for SAM 2.1 + Metric3D v2), or CPU fallback (slower).
-* **System tools:** `git`
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/maleksn/foodvision-nutrilens-3D.git
-cd foodvision-nutrilens-3D
-
-# 2. Create and activate a Python virtual environment
-python3 -m venv venv
-source venv/bin/activate        # On Windows PowerShell: .\venv\Scripts\Activate.ps1
-
-# 3. Install PyTorch (match your CUDA version from https://pytorch.org/get-started/locally/)
-# Example for CUDA 12.4:
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-
-# 4. Install project dependencies (FastAPI, Transformers, OpenCV, SAM 2.1, etc.)
-pip install -r requirements.txt
-```
-
-### 5.2 Download Model Weights & Configure `.env`
-
-1. **SAM 2.1 Checkpoint (Required):** Download `sam2.1_hiera_large.pt` from Meta's official SAM 2.1 release into `./checkpoints/`:
-   ```bash
-   mkdir -p checkpoints
-   curl -L -o checkpoints/sam2.1_hiera_large.pt \
-     https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_large.pt
-   ```
-   *(Grounding DINO `IDEA-Research/grounding-dino-tiny` and Metric3D v2 `metric3d_vit_large` download automatically via HuggingFace and `torch.hub` on first startup. You can optionally set `HF_HOME` and `TORCH_HOME` to control where they are cached.)*
-
-2. **Environment Configuration (Optional):** Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-   Add a free [USDA FoodData Central API key](https://fdc.nal.usda.gov/api-key-signup.html) to `USDA_API_KEY` if you want live cloud nutrition lookups. If omitted, `usda_client.py` automatically falls back to built-in standard nutritional profiles.
-
----
-
-### 5.3 Start the Backend Server
-
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-Verify the server is online:
-```bash
-curl -s http://127.0.0.1:8000/health
-# Expected Output: {"status":"online","device":"cuda","gpu_name":"...","models_loaded":[],"sam2_checkpoint_found":true}
-```
-You can also open the interactive Swagger UI in your browser at `http://127.0.0.1:8000/docs`.
-
----
-
-### 5.4 Run Inference on the Sample Image (or Your Own Photo)
-
-Test right away using the included sample rice photo (`assets/step1_input_rice.jpg`, ground truth `140.0 g`):
-
-#### Using `curl`
-```bash
-curl -X POST "http://127.0.0.1:8000/analyze-image" \
-  -F "file=@assets/step1_input_rice.jpg" \
+**On the prepared Windows demonstration computer**, double-click **Start NutriLens.cmd** in this folder. The browser opens [NutriLens](http://127.0.0.1:8765/) automatically. Keep the terminal window open. If the browser does not open, use that link once the server is ready. This shortcut uses Windows Python, the Ubuntu-24.04 WSL environment and the existing drive D dependencies. On another computer follow [installation](#installation-and-command-line-demo) first and use `python launch_studio.py`.
+
+1. To try the included example, select **Load rice demo** and **Start analysis**. The first run may take several minutes while models load. Subsequent runs reuse the loaded models.
+2. For a new portion, click **Replace** on both photos or drop files onto their cards. Use JPG, PNG or WebP, up to 25 MB and 25 megapixels per image. Photograph the same plate empty and full, keeping its entire rim visible. Enter its actual outer diameter in cm. The initial 18 cm belongs to the example. Use the 35 mm equivalent focal length in mm, or clear the field for automatic lookup.
+3. In **Recipe**, enter English food names or synonyms, one per line. Save the recipe. The browser remembers it locally. A single detected item can use a custom bulk density in g/mL. Leave density blank for the table. No actual mass or plate depth is needed.
+4. Use **Depth Anything V2** for paired photos. **Metric3D** evaluates a single photo without the empty reference. MoGe remains a separate research comparison. Selecting a different method can substantially change the estimate.
+5. Start analysis. Check the status before using the output. Inspect **Pipeline stages** and click the main image to enlarge it. Use the wheel or +/− to zoom, drag to pan and press Escape to close. Open **History** to revisit a run, including after a restart.
+
+![NutriLens photo selection and settings](assets/studio.png)
+
+### What is saved
+
+Each studio run creates a timestamped folder under `local_runs/` containing display copies of the inputs, Grounding DINO boxes, SAM masks and overlay, depth visualizations, the final annotated image and a JSON report when successful. A two-photo run includes the eight orientation views and the two rim fits. Detection scores describe the boxes before filtering. Heatmaps use separate per-image color ranges. Their colors cannot be compared as absolute distances. The JSON report records the settings and calibration.
+
+The local server processes one run at a time. Photos and run history remain on this computer and are excluded from Git. Nutrition lookup uses the offline table in the studio. New installations may download model weights. Keep the server on loopback. Other users of this computer can potentially view saved files. Stop it with Ctrl+C in its original terminal. Closing a browser tab alone leaves the server running.
+
+If a run is rejected, check that the plate is light, circular and clearly separated from the background. Check that the full photo matches the recipe and the reference photo shows no food. If model loading fails, check the SAM checkpoint and the local depth model directory. A CLI launch uses the same project files as the studio.
+
+## Installation and command-line demo
+
+Use Python 3.10 with a compatible PyTorch and torchvision installation. Install the remaining dependencies from the repository root. SAM 2 needs its official checkpoint. Grounding DINO and Depth Anything V2 (or Metric3D for single images) download weights on first use unless cached.
+
+~~~bash
+python -m pip install -r requirements.txt
+mkdir -p checkpoints
+curl -fL -o checkpoints/sam2.1_hiera_large.pt \
+  https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_large.pt
+python -m unittest -v test_geometry
+# Local studio, or run either command-line example below instead
+python launch_studio.py
+python benchmark.py
+python benchmark.py --image full_plate.jpg --empty-plate empty_plate.jpg --diameter 18 --focal 23
+~~~
+
+The benchmark calls the production analysis function with online nutrition disabled. It defaults to full_plate.jpg, empty_plate.jpg, recipe.rice.json, 18 cm and 23 mm equivalent. For your own photos, supply both paths, the measured outer diameter and an ingredients JSON file with an ingredients array of strings. Use --single explicitly for a single photo. The API retains its general 20 cm salad-plate preset. The demo photos lack focal EXIF data.
+
+DAV2_MODEL can point to a local Hugging Face model directory. The workstation cache at ~/nutri-run/dav2 is used when present, otherwise the pinned public checkpoint is loaded. The optional SAM2_CHECKPOINT and METRIC3D_REPO environment variables point to a checkpoint and local Metric3D source checkout. The verification environment used Python 3.10.22, PyTorch 2.11.0+cu130, torchvision 0.26.0, Transformers 5.6.2, NumPy 2.2.6, OpenCV 4.13.0, mmengine 0.10.7, WSL2 and an RTX 3060. Metric3D revision eb5b6fac0dc155e4e52f576e304fbf11655ff339 and Grounding DINO revision a2bb814dd30d776dcf7e30523b00659f4f141c71 were used for verification.
+
+On the original Windows workstation, open PowerShell in the project folder and run the following command. This local shortcut uses the cached models and the existing dependencies on drive D. Other machines should use the installation steps above.
+
+~~~powershell
+wsl.exe -d Ubuntu-24.04 -- bash run_rice_wsl.sh
+~~~
+
+## API
+
+~~~bash
+uvicorn main:app --host 127.0.0.1 --port 8000
+# In another terminal
+curl -X POST http://127.0.0.1:8000/analyze-image \
+  -F 'file=@full_plate.jpg' \
+  -F 'empty_plate=@empty_plate.jpg' \
+  -F 'diameter_cm=18' \
   -F 'ingredients=["cooked rice","yellow rice","rice"]' \
-  -F "container_type=salad_plate" \
-  -F "focal_length_35mm=23.0"
-```
+  -F 'focal_length_35mm=23'
+~~~
 
-#### Using Python (`requests`)
-```python
-import requests
+| Form field | Meaning |
+|---|---|
+| file | RGB photograph of one dish, preferably with a full visible rim |
+| empty_plate | Same circular plate without food. Selects the primary profile method. Omit for single-photo compatibility. |
+| ingredients | Candidate names as JSON or comma-separated text. If omitted, the API tries recipe.json and then its general list. |
+| container_type | Defaults to salad_plate (20 cm). Other presets specify span only. A flat tray uses length and assumes a flat surface. |
+| diameter_cm | Optional measured circular rim diameter, overriding the preset. Use the outside diameter seen in the photograph. |
+| focal_length_35mm | Positive 35 mm equivalent focal length, otherwise EXIF, then 23 mm. |
+| bulk_density_g_cm3 | Optional independently measured bulk density for a single detected food. |
 
-url = "http://127.0.0.1:8000/analyze-image"
-with open("assets/step1_input_rice.jpg", "rb") as img:
-    resp = requests.post(
-        url,
-        files={"file": img},
-        data={
-            "ingredients": "cooked rice, yellow rice, rice",
-            "container_type": "salad_plate",
-            "focal_length_35mm": "23.0",
-        },
-        timeout=120,
-    )
-data = resp.json()
-print("Total weight (g):", data["total_meal"]["weight_g"])
-print("Calories (kcal):", data["total_meal"]["calories"])
-```
+The API can use USDA FoodData Central with a configured key. Set NUTRILENS_OFFLINE=1 to keep the nutrient lookup offline. Nutrition is derived from mass and a food match. It is not independently validated. The API writes an annotated JPEG and returns its path, base64 data, calibration metadata, item estimates and totals when available.
 
-#### Key API Request Fields:
-* `file` *(Required, Binary)*: JPEG or PNG food photo.
-* `ingredients` *(Optional, String or JSON array)*: Comma-separated or JSON list of candidate food labels (e.g. `"cooked rice, chicken, broccoli"`). If omitted, reads `recipe.json` (if present) or defaults to general food categories.
-* `container_type` *(Optional, String)*: Preset identifier (`"salad_plate"`, `"dinner_plate"`, `"round_bowl"`, `"small_glass_bowl"`, `"flat_tray"`, or `"default_plate"`). Defaults to `"dinner_plate"` in the API if omitted (`"salad_plate"` recommended for standard 20 cm side plates).
-* `focal_length_35mm` *(Optional, Float)*: Explicit 35mm equivalent focal length in mm (e.g. `23.0` for S23 Ultra wide lens, `24.0` for iPhone 15 Pro). If omitted, automatically extracted from EXIF or defaulted to `23.0`.
+## Method
 
----
+1. Capture the same unobstructed circular plate twice from above, with a clearly visible light rim against a darker surface. Use the same lens and crop. The caller must supply the correct empty plate. The program cannot verify identity, emptiness or physical depth from the photographs alone.
+2. Segment the food only in the full photograph. Refine each rim independently using image gradients near the outer edge. Estimate a circular radius from a fitted ellipse. Plate orientation may differ because only the fitted central depth transfers between photographs.
+3. For each photo, run [Depth Anything V2 Metric Indoor Large](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Large-hf/tree/d2fc6a93601aabb1139a3bf0ebfcb4e89c67817f) at 0°, 90°, 180° and 270°. Undo each rotation, use a geometry grid up to 1280 pixels on the long side and calibrate each map independently against the known diameter. Average the four calibrated maps with equal weights before fitting the final rim plane at 98–99.5% of the detected radius.
+4. Estimate central depth from the empty image only. Apply the radial profile below to the full-image food mask, using the full-image rim plane. This route does not subtract aligned depth maps. The latter was tested as a separate control.
+5. Integrate volume and multiply by as-served density. The same mass drives nutrition and annotation.
 
-### 5.5 How to Add a New Container or Custom Cavity Depth
-Container profiles are defined in `container_calibrator.py` in the `STANDARD_CONTAINERS` dictionary.
+The compatibility path without an empty photo uses Metric3D ViT-Large with its canonical focal correction and estimates cavity depth from exposed areas of the food photo. Both paths assume a centered principal point, square pixels and negligible distortion.
 
-To add a new container (e.g., an Oval Pasta Dish):
-Open `container_calibrator.py` and add your entry:
+For a W by H image the focal length in pixels is f35 × hypot(W,H) / hypot(36,24). A pixel (u,v) at axial depth Z backprojects to Z × ((u−cx)/fx, (v−cy)/fy, 1). The known span divided by the inferred span rescales all coordinates. A missing container or a rejected calibration (including scale outside [0.15, 2]) stops mass estimation. A successful scale check alone does not validate local depth.
 
-```python
-STANDARD_CONTAINERS = {
-    # Existing containers...
-    "oval_pasta_dish": {
-        "type": "circular",
-        "diameter_cm": 22.0,            # Outer rim major diameter in cm
-        "cavity_depth_cm": 2.0,         # Depth from rim down to dish floor in cm
-        "name_ar": "صحن باستا بيضاوي مقعر (22 سم)",
-        "name_en": "Oval Pasta Dish (22cm, 2cm cavity)"
-    }
-}
-```
+For a circular dish, a robust plane fit to the visible rim defines zero height. Assume an axisymmetric dish of radius R and local cavity depth h(r) = H₀ × max(0, 1 − (r/R)^(14/3)). The shape exponent is an assumption. H₀ is estimated per photo. Project exposed points onto the plane, exclude food masks, and use the annulus from 5% to 85% of R. For each point divide its signed depth below the plane by the profile factor. Take the median of sector medians across 12 sectors. Require 100 points overall, at least 20 per contributing sector and at least four contributing sectors. Reject H₀ outside (0,R). The hidden plate cannot be directly observed.
 
----
+For each valid food ray let P be its axial depth at the plane, Z its observed food depth, T = min(P,Z), and q the dot product of the unit plane normal with the ray normalized to axial component 1. In centimetres the approximate contributions per pixel are
 
-### 5.6 How to Add New Foods, Porosities, and Densities
-Food intrinsic density ($\rho_{\text{intrinsic}}$) and inter-granular packing porosity ($\Phi_{\text{food}}$) tables reside in `usda_client.py` and `volume_integrator.py`, combining to form effective bulk density $\rho_{\text{bulk}} = (1 - \Phi_{\text{food}}) \cdot \rho_{\text{intrinsic}}$. [7]
+- Above the rim, (P³ − T³) / (3 fx fy).
+- Beneath the rim, P² / (fx fy q) × max(0, h(r) − max(0, (Z − P) q)).
 
-#### Adding Inter-Granular Packing Porosity ($\Phi_{\text{food}}$) in `volume_integrator.py`:
-```python
-FOOD_POROSITY_TABLE = {
-    "cooked rice": 0.18,      # 18% inter-granular void space between rice kernels
-    "french fries": 0.40,     # 40% stacking void space between potato strips
-    "cooked pasta": 0.20,     # 20% void space
-    "fluffy quinoa": 0.25,    # 25% void space
-    "peanut butter": 0.00,    # 0% void space (continuous dense paste)
-}
-```
+The second term approximates the footprint on the rim plane and assumes filled vertical columns down to the dish. Food flush with the rim still fills the local cavity. Occlusion, tilt, food masks and monocular depth errors can all invalidate this approximation.
 
-#### Adding Intrinsic Cooked Food Density ($\rho_{\text{intrinsic}}$) in `usda_client.py`:
-```python
-FOOD_DENSITY_TABLE = {
-    "rice": 0.82,             # Intrinsic hydrated starch kernel g/cm^3
-    "cooked rice": 0.82,
-    "chicken": 0.95,          # Cooked chicken breast g/cm^3
-    "beef": 1.05,
-    "salmon": 0.98,
-    "broccoli": 0.45,
-    "mashed potatoes": 1.05
-}
-```
+## Density
 
----
+Mass in grams = summed bulk volume in cm³ × bulk density in g/cm³. The working default for rice, white rice, cooked rice and yellow rice is **0.715 g/mL**. This is our arithmetic midpoint of boiled rice with fat (0.70) and boiled rice (0.73) from [FAO/INFOODS Density Database v2, pp. 16–17](https://www.fao.org/4/ap815e/ap815e.pdf#page=16). The midpoint is a project assumption for unknown preparation. Brown rice keeps its specific entry. A supplied density overrides the table for a single detected food. Air gaps are already included in a bulk measurement. Reference porosity is informational and is never deducted a second time.
 
-### 5.7 How to Override Camera Focal Length for Different Smartphones
-If images are sent from mobile clients that strip EXIF tags (e.g., compressed uploads via WhatsApp or Telegram), pass `focal_length_35mm` in the API form:
+For an independent density measurement, tare a graduated cup, loosely fill 100 mL with a separate sample of the same cooked batch, and weigh the contents. Repeat at least three times using the same packing method. Divide the mean grams by 100 and pass that value to --density. Record the individual readings and preparation method. Never fit density to the reference portion. Density cannot correct a failed depth reconstruction.
 
-| Smartphone Device | Main Camera Lens | Sensor Size | 35mm Equivalent Focal Length |
-| :--- | :--- | :--- | :--- |
-| **Samsung Galaxy S23 / S24 Ultra** | 200MP Wide ($f/1.7$) | 1/1.3" | `23.0` mm |
-| **iPhone 14 / 15 / 16 Pro** | 48MP Main ($f/1.78$) | 1/1.28" | `24.0` mm |
-| **Google Pixel 7 / 8 / 9 Pro** | 50MP Wide ($f/1.68$) | 1/1.31" | `25.0` mm |
-| **Standard Ultra-Wide Mode (All phones)** | Ultra-Wide ($f/2.2$) | 1/2.55" | `13.0` mm |
+## Reading results
 
-In Python / React Native Expo, specify:
-```javascript
-formData.append('focal_length_35mm', '23.0');
-```
+Always check the top-level status before using any mass or nutrients. Only success passes the implemented checks. The benchmark exits with code 2 for a returned non-success status. Retained numbers on rejected or partial estimates are diagnostic only.
 
----
+| Status | Interpretation |
+|---|---|
+| calibration_failed | Scale, rim or reference depth failed. A supplied empty image never silently falls back to single-photo mode |
+| insufficient_geometry | Missing usable plane, failed integration or nonpositive raw mass |
+| above_rim_only | Cavity unresolved, only the visible above-rim estimate is available |
+| inconsistent_geometry | More than half of valid surface samples for an item fall below the modeled floor. This is a heuristic rejection rule. |
+| no_food_detected | No matching food detected |
 
-## 6. Real Benchmark Results & Multi-Item Validation
+## Experiment history
 
-### Single-Item Scale Benchmark (Samsung Galaxy S23 Ultra)
-**Input Image:** [`assets/step1_input_rice.jpg`](assets/step1_input_rice.jpg) (`photo_2026-09-28_15-42-47.jpg`)  
-**Ground Truth Weight:** **`140.0 g`** (Cooked yellow seasoned rice on a ceramic side plate)
+Estimates are compared to the independent scale reading after prediction. Absolute percentage error = 100 × |estimated grams − reference grams| / reference grams. Scores use the displayed mass to 0.1 g. All rows within a serving reuse one photograph. Variants were explored after seeing errors, so these observations are not a held-out test. The two servings differ in plate, portion and photograph.
 
-### Benchmark runs on November 27, 2026
+### Serving A — 140 g reference and 20 cm diameter
 
-Both requests used `/analyze-image`, the `salad_plate` preset, a 23.0 mm equivalent focal length, and the ingredient prompts cooked rice, yellow rice, and rice. The benchmark ran under WSL2 on an RTX 3060 with Python 3.10.12, PyTorch 2.11.0 and Transformers 5.6.2.
+The old preset-depth example (166.3 g, 18.79% error) is superseded. The following trials used 23 mm equivalent and 0.67 g/mL with no supplied cavity depth.
 
-| Run | Estimated mass | Error vs. 140.0 g scale reading | API time |
-| :--- | ---: | ---: | ---: |
-| Cold, including model loading | 166.3 g | +26.3 g (+18.79%) | 107.57 s |
-| Warm, with models loaded | 166.3 g | +26.3 g (+18.79%) | 8.44 s |
+| Experiment | Estimate (g) | Absolute error (%) |
+|---|---:|---:|
+| Metric3D, default and explicit diameter | 6.2 | 95.57, rejected |
+| MoGe-2 ViT-L | 33.0 | 76.43 |
+| Depth Anything V2, original orientation | 42.5 | 69.64 |
+| Narrow rim only | 45.1 | 67.79 |
+| Mean of four depth maps only | 65.1 | 53.50 |
+| Mean of four maps and narrow rim | 70.4 | 49.71 |
 
-For a positive scale reading $M_{\rm ref}$, signed percentage error is $100(\hat M-M_{\rm ref})/M_{\rm ref}$ in percent, where $\hat M$ is the estimate. A positive value means the estimate is high. [8]
+[Default](results/rice_default.json) and [explicit diameter](results/rice_explicit_20cm.json) agreed. Metric3D placed 61.16% of food samples beneath the modeled floor. [Model comparison](results/depth_comparison/README.md) used matching masks and intrinsics. [Rotation control](results/depth_diagnosis/rotation.json) yielded 42.5, 75.9, 60.1 and 81.6 g in quarter-turn order. [Fusion study](results/rice_fusion/README.md) kept all orientations with equal weights.
 
-Both requests returned 247.3 cm³ of bulk volume and 202.8 cm³ of net volume. Nutrient values use the API's matched USDA food entry. [8]
+[Geometry diagnostics](results/depth_diagnosis/README.md) and [cross sections](results/depth_diagnosis/section.svg) show why scale alone is insufficient. The analytical fixture had 266.74 mL of food. Known-plane integration gave 266.7 mL, automatic fitting 247.6 mL, a fivefold scale distortion 247.6 mL, an added 84 cm offset 47.2 mL and a narrow rim with exact scale 265.1 mL. Independent ray integration on the real image gave 6.47, 33.56 and 44.57 g for Metric3D, MoGe-2 and Depth Anything respectively. The central half-radius disk was 99.69% masked.
 
-#### Annotated rice benchmark
+### Serving B — 180 g reference and measured 18 cm diameter
 
-| Original photo | Benchmark overlay |
-| :---: | :---: |
-| ![Original benchmark photo of yellow rice on a ceramic plate](assets/step1_input_rice.jpg) | ![Benchmark overlay showing the rice mask, 166 g, and 186 kcal](assets/corrected_rice_benchmark.jpg) |
-| Digital scale reading of **140.0 g** | API estimate of **166.3 g** and **186.2 kcal**. The overlay displays whole numbers. |
+The scale reference was 446 g including the plate minus [266 g empty](empty_plate_weight.jpg). The initial [provisional 20 cm run](results/plate_pair/provisional_20cm/scores.json) produced 109.1, 207.7 and 196.5 g for full only, reference profile and registered subtraction. These values were excluded once the measured diameter was available.
 
-#### Warm API response excerpt
+| Geometry | Depth (cm) | Density (g/mL) | Volume (mL) | Mass (g) | Absolute error (%) |
+|---|---:|---:|---:|---:|---:|
+| Full photo only, four maps | 2.293 | 0.670 | 118.5 | 79.4 | 55.89 |
+| Direct registered empty surface | per pixel | 0.670 | 213.8 | 143.2 | 20.44 |
+| Empty-photo fitted profile | 3.245 | 0.670 | 226.0 | 151.4 | 15.89 |
+| Measured-depth control | 3.000 | 0.670 | 198.0 | 132.7 | 26.28 |
+| Measured-depth control | 3.000 | 0.715 | 198.0 | 141.6 | 21.33 |
+| **Current empty-photo profile** | **3.245** | **0.715** | **226.0** | **161.6** | **10.22** |
 
-```json
-{
-  "status": "success",
-  "elapsed_seconds": 8.44,
-  "total_meal": {
-    "weight_g": 166.3,
-    "calories": 186.2,
-    "protein_g": 8.5,
-    "carbs_g": 28.7,
-    "fat_g": 1.2
-  },
-  "items": [
-    {
-      "label": "rice",
-      "weight_g": 166.3,
-      "bulk_volume_cm3": 247.3,
-      "net_volume_cm3": 202.8,
-      "density_g_cm3": 0.82,
-      "porosity": 0.18,
-      "box": [
-        190,
-        444,
-        775,
-        955
-      ],
-      "macros": {
-        "calories": 186.2,
-        "protein_g": 8.5,
-        "carbs_g": 28.7,
-        "fat_g": 1.2,
-        "source": "USDA FoodData Central",
-        "matched_desc": "Dirty rice"
-      }
-    }
-  ],
-  "calibration": {
-    "container_detected": true,
-    "container_type": "salad_plate",
-    "scale_factor": 0.2308,
-    "camera_distance_cm": 22.1,
-    "estimated_container_cm": 86.6,
-    "known_container_cm": 20.0,
-    "cavity_depth_cm": 1.2
-  }
-}
-```
+The [paired experiment](results/plate_pair/README.md) found a 42.55° rotation and 99.26% outline overlap. Registration was needed only for direct subtraction. The [3 cm ruler control](results/plate_pair/measured_depth/predictions.json) tested 0.60, 0.70, 0.80 and 0.90 g/mL, producing 118.8, 138.6, 158.4 and 178.2 g. The [published-density check](results/plate_pair/measured_depth/published_scores.json) yielded 138.6, 141.6 and 144.6 g for 0.70, 0.715 and 0.73. The implied 0.909 g/mL derived from the reference was excluded from inference.
 
-### Earlier Multi-Item & Multi-Container Visual Results
+The [initial density-only recalculation](results/plate_pair/empty_depth_0715.json) used the unrounded fitted depth. It overestimated the ruler depth by 2.45 mm, partially compensating for other errors. All volume in this example fell below the rim. The 18.4 g shortfall cannot be attributed to density alone. Further evaluation should use independently measured densities and previously unseen servings, reporting failures separately.
 
-| Metric3D v2 Depth Estimation | Multi-Item Weight & Macro Overlay | Multi-Container Meal-Prep Segmentation |
-| :---: | :---: | :---: |
-| ![Metric3D Depth Map](assets/multi_item_depth_map.jpg) | ![Multi-Item Chicken & Fries Result](assets/multi_item_result.jpg) | ![Multi-Container Meal Prep Validation](assets/meal_prep_validation.jpg) |
-| Side-by-side input RGB and calibrated Metric3D v2 metric depth map (mean distance `58.8 cm`). | Shredded cooked chicken (`114g, 200 kcal`) + French fries (`26g, 77 kcal`) on a single plate. | Grounding DINO + SAM 2.1 food masks paired with Metric3D depth across 7 containers. |
+### Reproduction and scope
 
----
-
-## 7. Key Findings for University Thesis / Academic Paper
-
-1. **Container size affects volume through cubic scaling.** This relationship applies when all reconstructed lengths change by the same factor. [3]
-2. **The cavity model estimates hidden volume.** The model uses the estimated food footprint, preset dish depth and a power-law profile. [4]
-3. **Local inference time.** The warm benchmark took 8.44 seconds on the RTX 3060 system.
+- Current demonstration — `python benchmark.py`. Test the HTTP route with `python -m unittest -v check_rice_api` after installing httpx and the model checkpoints.
+- Historical single-image check — `python benchmark.py --single --image assets/step1_input_rice.jpg --density 0.67`. Exit code 2 is expected for this rejected example.
+- Historical WSL scripts — run compare_depth_wsl.sh, diagnose_wsl.sh, rice_fusion_wsl.sh and plate_pair_wsl.sh in that order on the original workstation. These use the local model caches described in the linked reports and regenerate historical outputs. Historical runs explicitly retain 0.67.
+- Offline controls — measured_depth_control.py, then rice_density_reference.py use saved experimental inputs. The main API reads uploaded photos and model weights independently of all stored results.
 
 ## References
 
